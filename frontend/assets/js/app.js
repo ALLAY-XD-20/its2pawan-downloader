@@ -1,7 +1,8 @@
 /*
- * Its2Pawan Downloader — frontend logic.
+ * Media Explorer Downloader — frontend logic.
  *
- * API contract (built-in same-origin base "/api"):
+ * API contract (default built-in same-origin base "/api",
+ * or the user's own API base saved from the settings menu):
  *   POST   {base}/info        { url }                    -> { title, thumbnail, duration, platform, formats: [{ height, label }] }
  *   POST   {base}/jobs        { url, quality, format }   -> job { id, status, progress, filename, filesize, error }
  *                               quality: "720" | "mp3-192"   format: "mp4" | "mp3"
@@ -11,7 +12,9 @@
  *   GET    {base}/health                                 -> { status, mode?, vercel_lite? }
  *   GET    {base}/download?url=..&quality=720|mp3-192    -> direct file (vercel-lite mode only)
  *
- * The API base is always the built-in "/api" (same origin).
+ * Default is the built-in "/api"; the small settings button opens a
+ * personal menu where a user can save their own API base URL
+ * (localStorage only, health-checked before saving).
  */
 (function () {
   "use strict";
@@ -20,6 +23,8 @@
 
   var LS_HISTORY = "its2pawan_downloader_history";
   var LS_JOBS = "its2pawan_downloader_jobs";
+  var LS_API_BASE = "media_explorer_api_base";
+  var BUILTIN_API_BASE = "/api";
   var HISTORY_LIMIT = 30;
 
   var VIDEO_QUALITIES = [
@@ -160,7 +165,16 @@
     historyEmpty: $("historyEmpty"),
     clearHistoryBtn: $("clearHistoryBtn"),
     platformGrid: $("platformGrid"),
-    toastStack: $("toastStack")
+    toastStack: $("toastStack"),
+    settingsBtn: $("settingsBtn"),
+    personalMenu: $("personalMenu"),
+    personalMenuClose: $("personalMenuClose"),
+    personalApiForm: $("personalApiForm"),
+    personalApiInput: $("personalApiInput"),
+    personalApiSave: $("personalApiSave"),
+    personalApiReset: $("personalApiReset"),
+    personalApiCurrent: $("personalApiCurrent"),
+    personalApiError: $("personalApiError")
   };
 
   /* ---------------- state ---------------- */
@@ -266,10 +280,191 @@
 
   /* ---------------- api config ---------------- */
 
-  var API_BASE = "/api";
+  // Default: built-in same-origin /api. A user who runs their own
+  // backend can save its API base URL from the personal settings menu;
+  // it lives only in this browser's localStorage.
+  function normalizeApiBase(value) {
+    var text = typeof value === "string" ? value.trim() : "";
+    if (!text) return { error: "API URL likho, ya built-in API ke liye Reset dabao." };
+    var parsed;
+    try { parsed = new URL(text); } catch (err) {
+      return { error: "Ye sahi URL nahi lag raha. Example: https://api.example.com/api" };
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { error: "Sirf http:// ya https:// wala API URL chalega." };
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      return { error: "URL me username, password ya ?query mat rakho — sirf API base URL do." };
+    }
+    var path = parsed.pathname.replace(/\/+$/, "");
+    if (!/\/api$/.test(path)) {
+      return { error: "URL ke end me /api zarur rakho, jaise https://api.example.com/api" };
+    }
+    var local = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(parsed.hostname);
+    if (window.location.protocol === "https:" && parsed.protocol === "http:" && !local) {
+      return { error: "Ye site HTTPS hai, isliye http:// wala API browser block kar dega. Apne API par HTTPS lagao, ya apne PC ke liye http://127.0.0.1:8000/api use karo." };
+    }
+    return { base: parsed.origin + path };
+  }
+
+  function loadSavedApiBase() {
+    try {
+      var raw = window.localStorage.getItem(LS_API_BASE);
+      if (!raw) return BUILTIN_API_BASE;
+      var result = normalizeApiBase(raw);
+      return result.base || BUILTIN_API_BASE;
+    } catch (err) {
+      return BUILTIN_API_BASE;
+    }
+  }
+
+  var API_BASE = loadSavedApiBase();
+
+  function getApiBase() { return API_BASE; }
+  function isCustomApi() { return API_BASE !== BUILTIN_API_BASE; }
 
   function apiUrl(path) {
     return API_BASE + path;
+  }
+
+  // Health-check a candidate API base before saving it, so a wrong URL
+  // never replaces a working one.
+  function testApiBase(base) {
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller
+      ? window.setTimeout(function () { controller.abort(); }, 12000)
+      : null;
+    var init = { headers: { Accept: "application/json" }, cache: "no-store" };
+    if (controller) init.signal = controller.signal;
+    return fetch(base + "/health", init).then(function (response) {
+      if (timer) window.clearTimeout(timer);
+      return response.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (err) { data = null; }
+        if (!response.ok || !data || typeof data !== "object") throw new Error("unhealthy");
+        if (data.status && !/^(ok|online|healthy)$/i.test(String(data.status))) {
+          throw new Error("unhealthy");
+        }
+        return data;
+      });
+    }).catch(function (err) {
+      if (timer) window.clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  /* ---------------- personal settings menu ---------------- */
+
+  var lastFocusedBeforeMenu = null;
+
+  function personalApiStatusText() {
+    var where = isCustomApi()
+      ? "Abhi apna API use ho raha hai: " + API_BASE
+      : "Abhi built-in API (/api) use ho raha hai.";
+    var status = state.backend.status === "online"
+      ? " Server online hai."
+      : state.backend.status === "offline"
+        ? " Server abhi offline dikh raha hai."
+        : " Server check ho raha hai...";
+    return where + status;
+  }
+
+  function updatePersonalMenu() {
+    if (els.personalApiInput) {
+      els.personalApiInput.value = isCustomApi() ? API_BASE : "";
+    }
+    if (els.personalApiCurrent) {
+      els.personalApiCurrent.textContent = personalApiStatusText();
+    }
+    if (els.personalApiError) els.personalApiError.hidden = true;
+  }
+
+  function showPersonalApiError(message) {
+    if (!els.personalApiError) return;
+    els.personalApiError.textContent = message;
+    els.personalApiError.hidden = false;
+  }
+
+  function openPersonalMenu() {
+    if (!els.personalMenu) return;
+    lastFocusedBeforeMenu = document.activeElement;
+    updatePersonalMenu();
+    els.personalMenu.hidden = false;
+    document.body.classList.add("modal-open");
+    if (els.personalApiInput) els.personalApiInput.focus();
+  }
+
+  function closePersonalMenu() {
+    if (!els.personalMenu || els.personalMenu.hidden) return;
+    els.personalMenu.hidden = true;
+    document.body.classList.remove("modal-open");
+    if (lastFocusedBeforeMenu && lastFocusedBeforeMenu.focus) {
+      lastFocusedBeforeMenu.focus();
+    } else if (els.settingsBtn) {
+      els.settingsBtn.focus();
+    }
+  }
+
+  function applyApiBase(base, message) {
+    if (base !== API_BASE) {
+      // Job ids belong to the old server: stop polling them on the new
+      // one and let Retry recreate them there. Done cards keep their
+      // existing file link to the old server.
+      settleRestoredJobs("API badal gaya hai, isliye ye job ruk gaya. Retry dabao, naye API par dobara ban jayega.");
+    }
+    API_BASE = base;
+    try {
+      if (base === BUILTIN_API_BASE) window.localStorage.removeItem(LS_API_BASE);
+      else window.localStorage.setItem(LS_API_BASE, base);
+    } catch (err) { /* storage blocked: applies for this session only */ }
+    state.backend.checkedOnce = false;
+    updatePersonalMenu();
+    toast(message, "success");
+    checkBackendHealth().then(updatePersonalMenu);
+  }
+
+  function onPersonalApiSave(event) {
+    event.preventDefault();
+    var result = normalizeApiBase(els.personalApiInput ? els.personalApiInput.value : "");
+    if (result.error) { showPersonalApiError(result.error); return; }
+    if (els.personalApiError) els.personalApiError.hidden = true;
+    if (els.personalApiSave) {
+      els.personalApiSave.disabled = true;
+      els.personalApiSave.classList.add("is-loading");
+    }
+    testApiBase(result.base).then(function () {
+      applyApiBase(result.base, "Apna API save ho gaya: " + result.base);
+    }).catch(function () {
+      showPersonalApiError(
+        "Is API se health check fail ho gaya. Backend chalu hai ya nahi, URL ke end me /api hai ya nahi, aur CORS me is site ka origin allowed hai ya nahi — ye check karo. Kuch save nahi hua; chaho to Reset to built-in dabakar built-in API par wapas aa jao."
+      );
+    }).then(function () {
+      if (els.personalApiSave) {
+        els.personalApiSave.disabled = false;
+        els.personalApiSave.classList.remove("is-loading");
+      }
+    });
+  }
+
+  function onPersonalApiReset() {
+    applyApiBase(BUILTIN_API_BASE, "Built-in API (/api) par wapas aa gaye.");
+  }
+
+  function onPersonalMenuKeydown(event) {
+    if (!els.personalMenu || els.personalMenu.hidden) return;
+    if (event.key === "Escape") { event.preventDefault(); closePersonalMenu(); return; }
+    if (event.key !== "Tab") return;
+    var focusable = els.personalMenu.querySelectorAll(
+      'button:not([disabled]), input, a[href]'
+    );
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
   }
 
   /* ---------------- backend status ---------------- */
@@ -1221,6 +1416,17 @@
         '<span class="platform-logo">' + platform.icon + "</span>" +
         "<span><strong>" + escapeHtml(platform.name) + "</strong><small>" + escapeHtml(platform.tagline) + "</small></span></li>";
     }).join("");
+  }
+
+  if (els.settingsBtn) els.settingsBtn.addEventListener("click", openPersonalMenu);
+  if (els.personalMenuClose) els.personalMenuClose.addEventListener("click", closePersonalMenu);
+  if (els.personalApiForm) els.personalApiForm.addEventListener("submit", onPersonalApiSave);
+  if (els.personalApiReset) els.personalApiReset.addEventListener("click", onPersonalApiReset);
+  if (els.personalMenu) {
+    els.personalMenu.addEventListener("click", function (event) {
+      if (event.target === els.personalMenu) closePersonalMenu();
+    });
+    els.personalMenu.addEventListener("keydown", onPersonalMenuKeydown);
   }
 
   /* ---------------- init ---------------- */
