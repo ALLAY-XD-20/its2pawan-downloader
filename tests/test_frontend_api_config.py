@@ -1,10 +1,12 @@
-"""Frontend API-base contract: built-in /api only, no settings panel.
+"""Frontend API-base contract: built-in /api default + personal menu.
 
-The page must always call the same-origin ``/api`` (routed to the
-backend at deploy time, e.g. the vercel.json rewrite). There is no
-in-page API settings panel and no per-user, browser-stored API-base
-override; the backend is installed first on a VPS/Windows and the
-deployment proxy points at it.
+Normal users change nothing: the page calls the same-origin ``/api``
+(routed to the backend at deploy time, e.g. the vercel.json rewrite).
+A user running their own backend taps the small settings (gear)
+button, opens the personal menu and saves their own API base URL
+(browser localStorage only, health-checked before saving). Reset
+returns to the built-in ``/api``. There is no big settings panel on
+the homepage.
 """
 
 from __future__ import annotations
@@ -20,36 +22,88 @@ def _read(*parts: str) -> str:
     return FRONTEND.joinpath(*parts).read_text(encoding="utf-8")
 
 
-def test_no_api_settings_panel_in_frontend():
+def test_small_settings_button_opens_personal_menu():
     index = _read("index.html")
-    app = _read("assets", "js", "app.js")
+    # Small gear button in the header, not a big homepage panel.
+    assert 'id="settingsBtn"' in index
+    assert 'aria-label="Settings' in index
+    assert 'aria-haspopup="dialog"' in index
+    assert 'aria-controls="personalMenu"' in index
+    # Personal menu modal with own-API form.
     for marker in (
-        "settingsPanel",
-        "settingsToggle",
-        "settingsClose",
-        "settingsForm",
-        "apiBaseInput",
-        "apiBaseReset",
-        "apiBaseCurrent",
-        "API settings",
+        'id="personalMenu"',
+        'role="dialog"',
+        'aria-modal="true"',
+        'id="personalMenuClose"',
+        'id="personalApiForm"',
+        'id="personalApiInput"',
+        'id="personalApiSave"',
+        'id="personalApiReset"',
+        'id="personalApiCurrent"',
+        "Reset to built-in",
     ):
-        assert marker not in index, f"settings-panel marker in index.html: {marker}"
-        assert marker not in app, f"settings-panel marker in app.js: {marker}"
+        assert marker in index, f"personal-menu marker missing: {marker}"
+    # The old big panel stays gone.
+    for marker in ("settingsPanel", "settingsToggle", "apiBaseInput"):
+        assert marker not in index
 
 
-def test_no_localstorage_api_base_override():
+def test_personal_menu_close_and_focus_behaviour():
     app = _read("assets", "js", "app.js")
-    # History/jobs may use localStorage; an API-base override may not.
-    assert "LS_API_BASE" not in app
-    assert not re.search(r"localStorage\.(?:get|set|remove)Item\([^)]*api", app, re.I)
-    assert "getApiBase" not in app
-    assert "normalizeApiBase" not in app
+    assert "openPersonalMenu" in app
+    assert "closePersonalMenu" in app
+    assert '"Escape"' in app
+    assert "event.target === els.personalMenu" in app  # outside click
+    assert '"Tab"' in app  # basic focus trap
+    assert "lastFocusedBeforeMenu" in app  # focus returns to the gear
 
 
-def test_frontend_uses_builtin_same_origin_api():
+def test_own_api_saved_in_localstorage_with_validation():
     app = _read("assets", "js", "app.js")
-    assert 'var API_BASE = "/api";' in app
-    # Requests are built from that built-in base, not a configured URL.
+    assert 'var LS_API_BASE = "media_explorer_api_base";' in app
+    assert "localStorage.setItem(LS_API_BASE" in app
+    assert "localStorage.removeItem(LS_API_BASE" in app
+    assert "normalizeApiBase" in app
+    assert "getApiBase" in app
+    # URL must end in /api, http/https only, mixed-content guard.
+    assert r"/\/api$/" in app
+    assert 'parsed.protocol !== "http:"' in app
+    assert "127" in app  # localhost http exception
+    # Health-check before saving; failure keeps the working API.
+    assert "testApiBase(result.base)" in app
+    assert 'base + "/health"' in app
+    assert "Reset to built-in" in app  # error path offers the way back
+
+
+def test_default_is_builtin_same_origin_api():
+    app = _read("assets", "js", "app.js")
+    assert 'var BUILTIN_API_BASE = "/api";' in app
+    assert "var API_BASE = loadSavedApiBase();" in app
+    assert "return BUILTIN_API_BASE;" in app  # no/invalid saved value
+    # Requests are built from the active base.
     assert "API_BASE + path" in app
-    # No absolute API URL is baked into the page script.
-    assert not re.search(r"https?://[^\s\"']+/api\b", app)
+    # No real absolute API URL is baked into the page script (the
+    # example.com / 127.0.0.1 strings in hints and errors are fine).
+    baked = [
+        url
+        for url in re.findall(r"https?://[^\s\"']+/api\b", app)
+        if "example.com" not in url and "127.0.0.1" not in url
+    ]
+    assert baked == []
+
+
+def test_docs_mention_personal_menu_and_backend_install():
+    docs = _read("api-docs.html")
+    assert "personal menu" in docs
+    assert "Save API" in docs
+    assert "Reset to built-in" in docs
+    # Backend-first install guide stays (VPS + Windows).
+    assert "install the backend first" in docs
+    assert "VPS / Linux" in docs
+    assert "Windows" in docs
+
+
+def test_asset_version_bumped():
+    index = _read("index.html")
+    versions = set(re.findall(r"\?v=([0-9-]+)", index))
+    assert versions == {"20261226-7"}
