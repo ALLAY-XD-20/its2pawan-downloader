@@ -67,7 +67,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -159,7 +159,7 @@ class Settings:
     proxy_max_retries: int = field(default_factory=lambda: min(
         5, _int_env("PROXY_MAX_RETRIES", 3)))
     proxy_cache_ttl_seconds: int = field(default_factory=lambda: _int_env(
-        "PROXY_CACHE_TTL_SECONDS", 3600))
+        "PROXY_CACHE_TTL_SECONDS", 900))
     # Optional shared secret. Empty = open API (warning logged at startup).
     backend_api_key: str = field(
         default_factory=lambda: os.getenv("BACKEND_API_KEY", "").strip()
@@ -282,7 +282,8 @@ def parse_proxy_line(line: str) -> Optional[str]:
         port = int(port_text)
     except ValueError:
         return None
-    if not ip.is_global or _ip_is_blocked(ip) or not (1 <= port <= 65535):
+    if (not ip.is_global or _ip_is_blocked(ip) or host == "5.83.134.130"
+            or port not in (80, 443, 3128, 8080, 8081, 8888, 9000, 1080)):
         return None
     return f"http://{host}:{port}"
 
@@ -298,121 +299,173 @@ def parse_proxy_list(text: str, limit: int = 2000) -> list[str]:
     return list(seen)
 
 
+try:
+    from urllib.request import HTTPRedirectHandler as _HTTPRedirectHandler
+except Exception:
+    _HTTPRedirectHandler = object
+class _NoRedirect(_HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # list URLs must not redirect (SSRF/downgrade guard)
+
+DEFAULT_PROXY_LIST_URLS = (
+    "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt",
+    "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt",
+    "https://raw.githubusercontent.com/ProxyScrape/free-proxy-list/main/proxies/protocols/https/data.txt",
+    "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/https.txt",
+    "https://raw.githubusercontent.com/zloi-user/hideip.me/main/connect.txt",
+    "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/http.txt",
+    "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
+    "https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt",
+    "https://raw.githubusercontent.com/mmpx12/proxy-list/master/http.txt",
+    "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/https.txt",
+)
+def _proxy_list_urls():
+    raw = os.getenv("PROXY_LIST_URLS", "").strip()
+    urls = [u.strip() for u in raw.split(",") if u.strip()] if raw else list(DEFAULT_PROXY_LIST_URLS)
+    legacy = os.getenv("PROXY_LIST_URL", "").strip() or settings.proxy_list_url
+    if legacy and legacy not in urls: urls.insert(0, legacy)
+    # Strict allowlist: https + raw.githubusercontent.com only, no creds/port.
+    out = []
+    for u in urls[:10]:
+        p = urlparse(u)
+        if p.scheme == "https" and not p.username and not p.password and p.hostname == "raw.githubusercontent.com" and p.port in (None, 443):
+            out.append(u)
+    return out
+
 class ProxyPool:
-    """Fetch + cache + health-check + rotate public HTTP proxies."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._proxies: list[str] = []
-        self._fetched_at = 0.0
-        self._index = 0
-        self._cooldown: dict[str, float] = {}
-
-    # -- list loading ----------------------------------------------------
-    def _cache_file(self) -> Path:
+    """Multi-source live pool: auto-refresh, background probe, fastest first.
+    Sources merged+d deduped, /tmp cache, stale fallback. Scores: latency
+    EWMA + success/fail; background daemon probes on warm instances."""
+    TTL = 900  # overridden by settings in _load
+    def __init__(self):
+        self._lock = threading.Lock(); self._proxies = []
+        self._fetched_at = 0.0; self._cooldown = {}; self._scores = {}
+        self._sources_ok = 0; self._bg_started = False
+    def _cache_file(self):
         return settings.download_dir / ".proxy-cache.txt"
-
-    def _fetch_remote(self) -> list[str]:
-        url = settings.proxy_list_url
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.username or parsed.password:
-            logger.warning("PROXY_LIST_URL must be plain https; ignoring")
-            return []
-        request = Request(url, headers={"User-Agent": "media-explorer-downloader"})
-        with urlopen(request, timeout=10) as response:  # noqa: S310 - https checked
-            raw = response.read(2 * 1024 * 1024 + 1)
-        if len(raw) > 2 * 1024 * 1024:
-            logger.warning("Proxy list too large; ignoring")
-            return []
-        return parse_proxy_list(raw.decode("utf-8", "ignore"))
-
-    def _load(self) -> list[str]:
-        ttl = settings.proxy_cache_ttl_seconds
+    def _fetch_one(self, url):
+        req = Request(url, headers={"User-Agent": "media-explorer-downloader"})
+        with build_opener(ProxyHandler({}), _NoRedirect()).open(req, timeout=6) as resp:
+            raw = resp.read(2*1024*1024+1)
+        if len(raw) > 2*1024*1024: return []
+        return parse_proxy_list(raw.decode("utf-8", "ignore"), limit=4000)
+    def _fetch_remote(self):
+        urls = _proxy_list_urls(); merged = {}; ok = 0
+        if urls:
+            with ThreadPoolExecutor(max_workers=min(8, len(urls))) as ex:
+                for proxies in ex.map(lambda u: _safe(self._fetch_one, u), urls):
+                    if proxies: ok += 1
+                    for p in proxies[:1000]:  # per-source quota
+                        ip = urlparse(p).hostname
+                        if sum(1 for q in merged if urlparse(q).hostname == ip) >= 3: continue
+                        merged.setdefault(p, None)
+        self._sources_ok = ok
+        return list(merged)[:6000]
+    def _load(self, force=False):
         now = time.time()
-        if self._proxies and now - self._fetched_at < ttl:
+        ttl = max(300, settings.proxy_cache_ttl_seconds)
+        if self._proxies and not force and now - self._fetched_at < ttl:
             return self._proxies
-        proxies: list[str] = []
-        cache = self._cache_file()
-        try:
-            if cache.is_file() and now - cache.stat().st_mtime < ttl:
-                proxies = parse_proxy_list(cache.read_text(errors="ignore"))
-        except OSError:
-            proxies = []
-        if not proxies:
+        proxies = []; cache = self._cache_file()
+        if not force:
             try:
-                proxies = self._fetch_remote()
-            except Exception as exc:  # network/DNS/HTTP: fall back to stale cache
-                logger.warning("Proxy list fetch failed: %s", type(exc).__name__)
-                try:
-                    if cache.is_file():
-                        proxies = parse_proxy_list(cache.read_text(errors="ignore"))
-                except OSError:
-                    proxies = []
-            if proxies:
-                try:
-                    cache.parent.mkdir(parents=True, exist_ok=True)
-                    cache.write_text("\n".join(proxies) + "\n")
-                except OSError:
-                    pass
-        if proxies:
-            random.shuffle(proxies)
-            self._proxies = proxies
-            self._fetched_at = now
-            logger.info("Proxy pool loaded: %d public proxies (untrusted)", len(proxies))
-        return self._proxies
-
-    # -- health + rotation -------------------------------------------------
-    @staticmethod
-    def _tcp_ok(proxy: str, timeout: float = 3.0) -> bool:
-        parsed = urlparse(proxy)
-        try:
-            with socket.create_connection((parsed.hostname, parsed.port), timeout=timeout):
-                return True
-        except OSError:
-            return False
-
-    def next_proxy(self, exclude: Optional[set] = None) -> Optional[str]:
-        """Next TCP-reachable proxy, skipping excluded/cooldown ones.
-
-        Health check is a bounded TCP connect (max 12 candidates) so a
-        dead list cannot stall a request for minutes."""
-        if not settings.use_proxy_rotation:
-            return None
-        exclude = exclude or set()
-        with self._lock:
-            proxies = list(self._load())
-            start = self._index
-            self._index += 1
+                if cache.is_file() and now - cache.stat().st_mtime < ttl:
+                    proxies = parse_proxy_list(cache.read_text(errors="ignore"), limit=6000)
+            except OSError: proxies = []
         if not proxies:
-            return None
-        now = time.time()
-        checked = 0
-        for offset in range(len(proxies)):
-            proxy = proxies[(start + offset) % len(proxies)]
-            if proxy in exclude or self._cooldown.get(proxy, 0) > now:
-                continue
-            checked += 1
-            if checked > 12:
-                break
-            if self._tcp_ok(proxy):
-                return proxy
-            self.mark_bad(proxy)
-        return None
-
-    def mark_bad(self, proxy: Optional[str], cooldown_seconds: int = 600) -> None:
-        if proxy:
+            proxies = self._fetch_remote()
+            if not proxies:
+                try:
+                    if cache.is_file(): proxies = parse_proxy_list(cache.read_text(errors="ignore"), limit=6000)
+                except OSError: proxies = []
+            elif proxies:
+                try:
+                    cache.parent.mkdir(parents=True, exist_ok=True); cache.write_text(chr(10).join(proxies) + chr(10))
+                except OSError: pass
+        if proxies:
             with self._lock:
-                self._cooldown[proxy] = time.time() + cooldown_seconds
+                self._proxies = proxies; self._fetched_at = now
+            self._start_background()
+        return self._proxies
+    def _start_background(self):
+        if self._bg_started or not settings.use_proxy_rotation: return
+        self._bg_started = True
+        threading.Thread(target=self._background_loop, daemon=True).start()
+    def _background_loop(self):
+        while True:
+            try:
+                self._probe_batch(limit=48)
+                time.sleep(240)
+                if time.time() - self._fetched_at >= max(300, settings.proxy_cache_ttl_seconds): self._load(force=True)
+            except Exception:
+                time.sleep(240)
+    @staticmethod
+    def _tcp_latency(proxy, timeout=1.2):
+        p = urlparse(proxy); start = time.monotonic()
+        try:
+            with socket.create_connection((p.hostname, p.port), timeout=timeout):
+                return (time.monotonic() - start) * 1000
+        except OSError: return None
+    _tcp_ok = staticmethod(lambda proxy, timeout=1.5: ProxyPool._tcp_latency(proxy, timeout) is not None)
+    def _record(self, proxy, latency_ms=None, success=None):
+        with self._lock:
+            s = self._scores.setdefault(proxy, {"latency": None, "ok": 0, "fail": 0})
+            if latency_ms is not None:
+                s["latency"] = latency_ms if s["latency"] is None else 0.6*s["latency"] + 0.4*latency_ms
+            if success is True: s["ok"] += 1
+            if success is False: s["fail"] += 1
+    def _rank(self, proxy):
+        s = self._scores.get(proxy)
+        if not s or s["latency"] is None: return (2, random.random())
+        penalty = s["fail"] * 250 - s["ok"] * 100
+        return (0 if s["ok"] else 1, s["latency"] + penalty)
+    def _probe_batch(self, limit=48, exclude=None):
+        exclude = exclude or set(); now = time.time()
+        candidates = [p for p in list(self._load()) if p not in exclude and self._cooldown.get(p, 0) <= now]
+        known = sorted([p for p in candidates if p in self._scores], key=self._rank)
+        unknown = [p for p in candidates if p not in self._scores]; random.shuffle(unknown)
+        batch = (known[:limit//2] + unknown[:limit])[:limit]
+        if not batch: return []
+        live = []
+        with ThreadPoolExecutor(max_workers=24) as ex:
+            for proxy, latency in zip(batch, ex.map(self._tcp_latency, batch)):
+                if latency is None: self.mark_bad(proxy, cooldown_seconds=900)
+                else:
+                    self._record(proxy, latency); live.append((self._rank(proxy), proxy))
+        return [p for _, p in sorted(live)]
+    def next_proxy(self, exclude=None):
+        if not settings.use_proxy_rotation: return None
+        exclude = exclude or set(); now = time.time()
+        ranked = sorted([p for p in list(self._load()) if p not in exclude
+                         and self._cooldown.get(p, 0) <= now
+                         and self._scores.get(p, {}).get("latency") is not None], key=self._rank)
+        if ranked: return random.choice(ranked[:5])
+        live = self._probe_batch(limit=32, exclude=exclude)
+        return random.choice(live[:5]) if live else None
+    def mark_good(self, proxy):
+        if proxy: self._record(proxy, success=True)
+    def mark_bad(self, proxy, cooldown_seconds=600):
+        if proxy:
+            self._record(proxy, success=False)
+            with self._lock: self._cooldown[proxy] = time.time() + cooldown_seconds
+    def status(self):
+        live = [s for s in self._scores.values() if s.get("latency") is not None]
+        return {"proxy_rotation_enabled": bool(settings.use_proxy_rotation),
+                "proxy_pool_size": len(self._proxies),
+                "proxy_sources": len(_proxy_list_urls()),
+                "proxy_sources_ok": self._sources_ok,
+                "proxy_live_checked": len(live),
+                "proxy_fastest_ms": round(min(s["latency"] for s in live)) if live else None,
+                "proxy_auto_refresh_seconds": max(300, settings.proxy_cache_ttl_seconds),
+                "proxy_max_retries": settings.proxy_max_retries}
 
-    def status(self) -> dict:
-        return {
-            "proxy_rotation_enabled": bool(settings.use_proxy_rotation),
-            "proxy_pool_size": len(self._proxies),
-            "proxy_max_retries": settings.proxy_max_retries,
-        }
-
+def _safe(fn, arg):
+    try: return fn(arg)
+    except Exception: return []
 
 proxy_pool = ProxyPool()
+if settings.use_proxy_rotation:
+    threading.Thread(target=lambda: proxy_pool._load(), daemon=True).start()
 
 
 def validate_url(url: Any) -> str:
@@ -543,8 +596,8 @@ def _base_opts(client: Optional[str] = None, proxy: Optional[str] = None) -> dic
     }
     if client:
         opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+    opts["proxy"] = proxy or ""  # pin: no env HTTP_PROXY leak
     if proxy:
-        opts["proxy"] = proxy
         opts["socket_timeout"] = 12
     return opts
 
@@ -663,7 +716,7 @@ def extract_info(url: str) -> dict:
             if map_extract_error(exc, url).code in _TERMINAL_CODES:
                 raise map_extract_error(exc, url) from exc
     assert last_error is not None
-    if settings.use_proxy_rotation and _is_blocked_error(last_error, url):
+    if settings.use_proxy_rotation and urlparse(url).scheme == "https" and _is_blocked_error(last_error, url):
         tried: set = set()
         for _ in range(settings.proxy_max_retries):
             proxy = proxy_pool.next_proxy(exclude=tried)
@@ -671,7 +724,9 @@ def extract_info(url: str) -> dict:
                 break
             tried.add(proxy)
             try:
-                return _extract_once(url, clients[0], proxy)
+                result = _extract_once(url, clients[0], proxy)
+                proxy_pool.mark_good(proxy)
+                return result
             except Exception as exc:
                 last_error = exc
                 proxy_pool.mark_bad(proxy)
@@ -1099,6 +1154,7 @@ def run_job(job: Job) -> None:
             # Direct attempts exhausted + IP-blocked -> queue proxy retries.
             if (attempt_index >= len(attempts)
                     and settings.use_proxy_rotation
+                    and urlparse(job.url).scheme == "https"
                     and _is_blocked_error(exc, job.url)
                     and len(tried_proxies) < settings.proxy_max_retries):
                 next_proxy = proxy_pool.next_proxy(exclude=tried_proxies)
@@ -1106,6 +1162,8 @@ def run_job(job: Job) -> None:
                     tried_proxies.add(next_proxy)
                     attempts.append((clients[0], next_proxy))
             continue
+        if proxy:
+            proxy_pool.mark_good(proxy)
         job.file_path = result["file_path"]
         job.file_name = result["file_name"]
         job.file_size = result["file_size"]

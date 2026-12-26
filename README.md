@@ -394,19 +394,21 @@ backend answers health with `"mode": "vps-full"`,
   direct download, no queue/merge/conversion). Your own custom API base
   is added from the top settings gear menu (no Custom selector button).
   Choice is saved in localStorage.
-- **Blocked-IP proxy rotation:** in **Lite mode it is ON by default**
-  (Vercel IPs are bot-blocked by YouTube; disable with
-  `USE_PROXY_ROTATION=0` in Vercel env). On the VPS backend it stays
-  opt-in: set `USE_PROXY_ROTATION=1` in the backend `.env` and restart.
-  Only after a
-  direct attempt is IP-blocked does the backend retry through public HTTP
-  proxies from `PROXY_LIST_URL` (default
-  `https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt`,
-  cached for `PROXY_CACHE_TTL_SECONDS`, TCP health-checked, max
-  `PROXY_MAX_RETRIES` attempts, cap 5). **Warning:** public proxies are
-  untrusted third parties — they can see connection metadata and may be
-  slow/dead/malicious. No cookies, login or API keys are ever sent through
-  them; only `http://` proxies with public IP literals are accepted.
+- **Blocked-IP proxy rotation (always-live mode):** in **Lite mode it is
+  ON by default** (Vercel IPs are bot-blocked by YouTube; disable with
+  `USE_PROXY_ROTATION=0`). On the VPS backend it stays opt-in:
+  `USE_PROXY_ROTATION=1` in `.env` + restart. **10 free auto-update sources**
+  are merged + deduped (roosterkid CONNECT, monosans, ProxyScrape HTTPS,
+  maximilianfeix, hideip.me connect, iplocate, TheSpeedX, TuanMinPay,
+  mmpx12, vakhov — all `raw.githubusercontent.com` HTTPS only;
+  override with comma-separated `PROXY_LIST_URLS`, legacy `PROXY_LIST_URL`
+  still works). Pool **auto-refreshes every 15 minutes**
+  (`PROXY_CACHE_TTL_SECONDS`, min 300), a **background daemon health-checks**
+  proxies in parallel (TCP latency + success/failure scoring), and retries
+  use the **fastest working proxy first** (max `PROXY_MAX_RETRIES`, cap 5).
+  Cache + stale fallback survive source outages. **Warning:** public proxies
+  are untrusted — no cookies/login/API keys ever go through them; only
+  `http://` public-IP proxies on allowlisted ports are accepted.
 - **Downloaded files auto-delete after 48 hours**
   (`FILE_EXPIRY_HOURS=48`): the backend cleanup thread removes the
   job record, file and folder; orphan folders from a previous process

@@ -48,7 +48,7 @@ def test_proxy_rotation_off_by_default(monkeypatch):
 
 
 def test_base_opts_proxy_only_when_given():
-    assert "proxy" not in backend._base_opts()
+    assert backend._base_opts()["proxy"] == ""  # env proxy pin
     opts = backend._base_opts(proxy="http://1.2.3.4:8080")
     assert opts["proxy"] == "http://1.2.3.4:8080"
 
@@ -98,4 +98,8 @@ def test_proxy_error_classification():
 def test_health_status_counts_only_no_ips():
     status = backend.proxy_pool.status()
     assert set(status) == {"proxy_rotation_enabled", "proxy_pool_size",
-                           "proxy_max_retries"}
+                           "proxy_sources", "proxy_sources_ok",
+                           "proxy_live_checked", "proxy_fastest_ms",
+                           "proxy_auto_refresh_seconds", "proxy_max_retries"}
+    assert status["proxy_sources"] >= 6
+    assert status["proxy_auto_refresh_seconds"] >= 300

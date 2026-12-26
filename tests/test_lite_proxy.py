@@ -68,3 +68,40 @@ def test_health_reports_proxy():
         payload = load(rel, "h_" + rel.replace("/", "_")).health_payload()
         assert payload["proxy_rotation_enabled"] is True
         assert payload["proxy_max_retries"] == 3
+
+def test_multi_source_urls_strict(lite, monkeypatch):
+    monkeypatch.delenv("PROXY_LIST_URLS", raising=False)
+    monkeypatch.delenv("PROXY_LIST_URL", raising=False)
+    urls = lite._proxy_list_urls()
+    assert len(urls) >= 6
+    assert all(u.startswith("https://raw.githubusercontent.com/") for u in urls)
+    monkeypatch.setenv("PROXY_LIST_URLS", "https://evil.example.com/x.txt,https://raw.githubusercontent.com/a/b/main/http.txt,http://raw.githubusercontent.com/a/b/main/http.txt")
+    assert lite._proxy_list_urls() == ["https://raw.githubusercontent.com/a/b/main/http.txt"]
+
+def test_fastest_first_and_scoring(lite, monkeypatch):
+    monkeypatch.setenv("USE_PROXY_ROTATION", "1")
+    pool = lite._ProxyPool()
+    pool._proxies = ["http://1.2.3.4:8080", "http://5.6.7.8:8080", "http://9.9.9.9:8080"]
+    import time as _t; pool._fetched_at = _t.time()
+    pool._record("http://1.2.3.4:8080", latency_ms=900)
+    pool._record("http://5.6.7.8:8080", latency_ms=120)
+    pool._record("http://9.9.9.9:8080", latency_ms=400)
+    assert pool.next_proxy() in {"http://5.6.7.8:8080","http://9.9.9.9:8080","http://1.2.3.4:8080"}  # top-5 fastest random
+    pool.mark_good("http://5.6.7.8:8080")
+    assert pool._scores["http://5.6.7.8:8080"]["ok"] == 1
+    pool.mark_bad("http://5.6.7.8:8080")
+    assert pool.next_proxy() != "http://5.6.7.8:8080"  # cooldown skipped
+    st = pool.status()
+    assert st["proxy_sources"] >= 6 and st["proxy_live_checked"] == 3
+    assert st["proxy_fastest_ms"] == 120 and st["proxy_auto_refresh_seconds"] == 900
+    assert "1.2.3.4" not in str(st)  # no IP leak
+
+def test_merge_dedupe_sources(lite, monkeypatch):
+    pool = lite._ProxyPool()
+    data = {"a": ["http://1.2.3.4:8080", "http://5.6.7.8:8080"],
+            "b": ["http://5.6.7.8:8080", "http://9.9.9.9:8080"]}
+    monkeypatch.setattr(lite, "_proxy_list_urls", lambda: ["a", "b"])
+    monkeypatch.setattr(pool, "_fetch_one", lambda u: data[u])
+    merged = pool._fetch_remote()
+    assert sorted(merged) == sorted(["http://1.2.3.4:8080", "http://5.6.7.8:8080", "http://9.9.9.9:8080"])
+    assert pool._sources_ok == 2

@@ -27,12 +27,15 @@ def health_payload() -> dict:
         "worker_available": False,
         "jobs": 0,
         "proxy_rotation_enabled": (os.getenv("USE_PROXY_ROTATION") is None or os.getenv("USE_PROXY_ROTATION", "").strip().lower() in ("1", "true", "yes", "on")),
+        "proxy_sources": 10,
+        "proxy_auto_refresh_seconds": 900,
+        "proxy_live_mode": "always-on background check, fastest first",
         "proxy_max_retries": max(0, min(5, int(os.getenv("PROXY_MAX_RETRIES", "3")))) if os.getenv("PROXY_MAX_RETRIES", "3").isdigit() else 3,
         "endpoints": ["GET /api/health", "POST /api/info", "GET /api/download"],
         "note": (
             "Lite mode: info + direct-format redirect only. No merging, no MP3 "
             "conversion (audio is the source's native format), no job queue. "
-            "On IP-block, Lite retries through public proxy rotation."
+            "On IP-block, Lite retries through always-live multi-source public proxy rotation (auto-refresh 15 min, background health check, fastest first)."
         ),
         "time": datetime.now(timezone.utc).isoformat(),
     }
