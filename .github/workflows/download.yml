@@ -1,0 +1,288 @@
+name: Download media
+
+# Manual download helper: paste a supported public URL, pick a quality,
+# and get the result back as a short-lived Actions artifact.
+# No cookies, tokens, or credentials are used anywhere in this workflow.
+
+"on":
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Video/audio URL (YouTube, Instagram, Facebook, TikTok, X, Vimeo, Reddit, Twitch, or Dailymotion)"
+        required: true
+        type: string
+      quality:
+        description: "Quality (video height in px, or mp3 for audio only)"
+        required: true
+        type: choice
+        default: "720"
+        options:
+          - "144"
+          - "240"
+          - "360"
+          - "480"
+          - "720"
+          - "1080"
+          - "mp3"
+
+permissions:
+  contents: read
+
+# A new run from the same user cancels their previous, still-running one.
+concurrency:
+  group: download-${{ github.actor }}
+  cancel-in-progress: true
+
+jobs:
+  download:
+    name: Download (${{ inputs.quality }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # User input is only ever read from the environment, never
+      # interpolated directly into a shell command.
+      INPUT_URL: ${{ inputs.url }}
+      INPUT_QUALITY: ${{ inputs.quality }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate URL (allowlist, no private/local hosts)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import ipaddress
+          import os
+          import sys
+          from urllib.parse import urlparse
+
+          # Exact domains plus their subdomains (e.g. m.youtube.com,
+          # www.instagram.com). Short-link domains for the same services
+          # (youtu.be, fb.watch, twitter.com for X)
+          # are included; everything else is rejected.
+          ALLOWED_DOMAINS = (
+              "youtube.com",
+              "youtu.be",
+              "instagram.com",
+              "facebook.com",
+              "fb.watch",
+              "tiktok.com",
+              "x.com",
+              "twitter.com",
+              "vimeo.com",
+              "reddit.com",
+              "twitch.tv",
+              "dailymotion.com",
+          )
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          url = os.environ.get("INPUT_URL", "").strip()
+          if not url:
+              fail("URL is empty.")
+          if len(url) > 2048:
+              fail("URL is too long (max 2048 characters).")
+          if any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+              fail("URL contains whitespace or control characters.")
+
+          parsed = urlparse(url)
+          if parsed.scheme not in ("http", "https"):
+              fail("Only http:// and https:// URLs are allowed.")
+          if parsed.username or parsed.password:
+              fail("URLs with embedded credentials are not allowed.")
+          try:
+              port = parsed.port
+          except ValueError:
+              fail("URL has an invalid port.")
+          if port not in (None, 80, 443):
+              fail("Only standard http/https ports are allowed.")
+
+          host = (parsed.hostname or "").rstrip(".").lower()
+          if not host:
+              fail("URL has no host name.")
+
+          # Basic private/local host block (the allowlist below would
+          # already reject these, but fail with a clear reason first).
+          if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".home", ".lan")):
+              fail(f"Local host '{host}' is blocked.")
+          try:
+              ip = ipaddress.ip_address(host)
+          except ValueError:
+              ip = None
+          if ip is not None and (
+              ip.is_private
+              or ip.is_loopback
+              or ip.is_link_local
+              or ip.is_reserved
+              or ip.is_multicast
+              or ip.is_unspecified
+          ):
+              fail(f"Private/local IP address '{host}' is blocked.")
+
+          if not any(host == domain or host.endswith("." + domain) for domain in ALLOWED_DOMAINS):
+              fail(
+                  f"Host '{host}' is not allowed. Supported sites: "
+                  "YouTube, Instagram, Facebook, TikTok, X, Vimeo, "
+                  "Reddit, Twitch, Dailymotion."
+              )
+
+          print(f"URL accepted (host: {host}).")
+          PY
+
+      - name: Install yt-dlp and check ffmpeg
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade yt-dlp
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg not found, installing it..."
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          yt-dlp --version
+          ffmpeg -version | head -n 1
+
+      - name: Download with yt-dlp
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p downloads
+
+          common_args=(
+            --ignore-config
+            --no-playlist
+            --match-filter "!is_live & duration <= 7200"
+            --max-filesize 500M
+            --restrict-filenames
+            --no-overwrites
+            --socket-timeout 30
+            --retries 3
+            --fragment-retries 3
+            --output "downloads/%(title).150B [%(id)s].%(ext)s"
+          )
+
+          if [ "$INPUT_QUALITY" = "mp3" ]; then
+            format_args=(
+              --format "ba/b"
+              --extract-audio
+              --audio-format mp3
+              --audio-quality 0
+            )
+          else
+            # Best video at or below the chosen height + best audio,
+            # preferring MP4/M4A so the merge lands in an .mp4 file.
+            format_args=(
+              --format "bv*[height<=${INPUT_QUALITY}][ext=mp4]+ba[ext=m4a]/bv*[height<=${INPUT_QUALITY}]+ba/b[height<=${INPUT_QUALITY}][ext=mp4]/b[height<=${INPUT_QUALITY}]"
+              --merge-output-format mp4
+            )
+          fi
+
+          has_output_file() {
+            [ -n "$(find out -maxdepth 1 -type f ! -name '*.part' ! -name '*.ytdl' -size +0c -print -quit)" ]
+          }
+
+          clean_partials() {
+            find out -maxdepth 1 -type f \
+              \( -name '*.part' -o -name '*.ytdl' -o -name '*.temp.*' \) -delete
+          }
+
+          # YouTube sometimes blocks one player client; fall back through
+          # default -> ios_producer -> android_vr. Other sites get a
+          # single attempt with no YouTube-specific arguments.
+          url_lower="$(printf '%s' "$INPUT_URL" | tr '[:upper:]' '[:lower:]')"
+          case "$url_lower" in
+            *://youtube.com/*|*://*.youtube.com/*|*://youtu.be/*|*://*.youtu.be/*)
+              clients=("default" "ios_producer" "android_vr")
+              ;;
+            *)
+              clients=("default")
+              ;;
+          esac
+
+          downloaded=0
+          for client in "${clients[@]}"; do
+            extractor_args=()
+            if [ "$client" != "default" ]; then
+              extractor_args=(--extractor-args "youtube:player_client=${client}")
+            fi
+            echo "Attempting download (player client: ${client}, quality: ${INPUT_QUALITY})..."
+            if yt-dlp "${common_args[@]}" "${format_args[@]}" \
+                 "${extractor_args[@]+"${extractor_args[@]}"}" \
+                 -- "$INPUT_URL" && has_output_file; then
+              downloaded=1
+              break
+            fi
+            echo "::warning::Attempt with player client '${client}' did not produce a file."
+            clean_partials
+          done
+
+          if [ "$downloaded" -ne 1 ]; then
+            echo "::error::Download failed: no output file was produced. The video may be private, age-restricted, region-locked, larger than 500M, or unavailable at quality '${INPUT_QUALITY}' (try a higher quality or mp3)."
+            exit 1
+          fi
+
+          echo "Downloaded file(s):"
+          ls -lh downloads/
+
+      - name: Verify single output file
+        shell: bash
+        run: |
+          mkdir -p out
+          count="$(find out -maxdepth 1 -type f ! -name '*.part' ! -name '*.ytdl' ! -name '*.temp.*' | wc -l)"
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected exactly 1 downloaded file, found ${count}; refusing to upload."
+            ls -lh downloads/ || true
+            exit 1
+          fi
+          file="$(find out -maxdepth 1 -type f ! -name '*.part' ! -name '*.ytdl' ! -name '*.temp.*' -print -quit)"
+          ext="$(printf '%s' "${file##*.}" | tr '[:upper:]' '[:lower:]')"
+          case "$ext" in
+            mp4|mp3|m4a|webm|mkv|opus) ;;
+            *) echo "::error::Unexpected output extension .${ext}; refusing to upload."; exit 1 ;;
+          esac
+          size="$(stat -c%s "$file")"
+          if [ "$size" -le 0 ] || [ "$size" -gt 524288000 ]; then
+            echo "::error::Output size ${size} bytes is outside the allowed range."
+            exit 1
+          fi
+          mv "$file" "out/download.${ext}"
+          ls -lh out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          # Fixed prefix + choice value + numeric run id: always a safe name.
+          name: its2pawan-download-${{ inputs.quality }}-${{ github.run_id }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: Write job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Download result"
+            echo ""
+            echo "- Quality: \`${INPUT_QUALITY}\`"
+            if [ -n "$(find out -maxdepth 1 -type f ! -name '*.part' ! -name '*.ytdl' -size +0c -print -quit 2>/dev/null)" ]; then
+              echo "- File(s) in the artifact:"
+              find out -maxdepth 1 -type f ! -name '*.part' ! -name '*.ytdl' -printf '  - `%f` (%s bytes)\n' | sort
+              echo ""
+              echo "### How to get the file"
+              echo ""
+              echo "Open this workflow run on GitHub and download the artifact from the **Artifacts** section at the bottom of the run page."
+              echo ""
+              echo "> **Note:** Artifact downloads require GitHub login. This repository is public, so any signed-in GitHub user can download the artifact while it exists. Only download content you own or are licensed to use."
+              echo ""
+              echo "The artifact is kept for **1 day** only, then GitHub deletes it automatically."
+            else
+              echo ""
+              echo "No file was downloaded, so no artifact was produced. Check the failed step above for the reason."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

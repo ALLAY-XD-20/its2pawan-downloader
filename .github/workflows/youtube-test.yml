@@ -1,0 +1,257 @@
+# YouTube extraction test (yt-dlp) — manual run only.
+# Purpose: check whether GitHub-hosted runners can extract metadata for a
+# YouTube URL with yt-dlp, trying a few player clients in order.
+# No download happens (--simulate), and no cookies / login / PO token are used.
+name: YouTube extraction test (yt-dlp)
+
+"on":
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "YouTube video URL to test (youtube.com / youtu.be only)"
+        required: true
+        type: string
+        default: "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-test
+  cancel-in-progress: true
+
+jobs:
+  youtube-test:
+    name: Test yt-dlp YouTube extraction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yt-dlp (latest)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade yt-dlp
+          yt-dlp --version
+
+      - name: Check ffmpeg
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg found: $(command -v ffmpeg)"
+          else
+            echo "ffmpeg not found, installing..."
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Try yt-dlp extraction (simulate, no download)
+        env:
+          # Pass the input through the environment only. It is never
+          # interpolated directly into a shell command.
+          VIDEO_URL: ${{ inputs.url }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from urllib.parse import urlparse
+
+          ALLOWED_HOSTS = {
+              "youtube.com",
+              "www.youtube.com",
+              "m.youtube.com",
+              "music.youtube.com",
+              "youtu.be",
+              "www.youtu.be",
+          }
+
+          # Player clients to try, in order. "default" = no extractor-args.
+          CLIENTS = ["default", "ios_producer", "android_vr"]
+
+          BOT_MARKERS = (
+              "sign in to confirm",
+              "not a bot",
+              "bot detection",
+              "http error 403",
+              "http error 429",
+              "too many requests",
+          )
+
+
+          def write_summary(lines):
+              path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if not path:
+                  return
+              with open(path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+
+
+          def redact(text):
+              # Never print stream / signed URLs that might appear in errors.
+              return re.sub(r"https?://\S+", "[url-redacted]", text)
+
+
+          url = (os.environ.get("VIDEO_URL") or "").strip()
+
+          # --- Validate the URL against a strict YouTube allowlist ---
+          parsed = urlparse(url)
+          host = (parsed.hostname or "").lower()
+          try:
+              port = parsed.port
+          except ValueError:
+              port = -1
+          if (
+              len(url) > 2048
+              or port not in (None, 80, 443)
+              or parsed.scheme not in ("https", "http")
+              or host not in ALLOWED_HOSTS
+              or parsed.username
+              or parsed.password
+          ):
+              msg = (
+                  "Invalid URL: only http(s) youtube.com / youtu.be links "
+                  "are allowed."
+              )
+              print(f"::error::{msg}")
+              write_summary([
+                  "## YouTube extraction test",
+                  "",
+                  f"{msg}",
+              ])
+              sys.exit(2)
+
+          print(f"Testing extraction for host: {host} (path: {parsed.path})")
+          print("Mode: --simulate --dump-single-json (no download, "
+                "no cookies, no login, no PO token)")
+
+          attempts = []
+
+          for client in CLIENTS:
+              print("")
+              print(f"=== Attempt: player_client={client} ===")
+              cmd = [
+                  sys.executable, "-m", "yt_dlp",
+                  "--ignore-config",
+                  "--simulate",
+                  "--dump-single-json",
+                  "--no-playlist",
+                  "--socket-timeout", "30",
+                  "--retries", "1",
+                  "--extractor-retries", "1",
+              ]
+              if client != "default":
+                  cmd += [
+                      "--extractor-args",
+                      f"youtube:player_client={client}",
+                  ]
+              cmd += ["--", url]
+
+              try:
+                  proc = subprocess.run(
+                      cmd,
+                      capture_output=True,
+                      text=True,
+                      timeout=120,
+                  )
+              except subprocess.TimeoutExpired:
+                  print(f"[{client}] FAILED: timed out after 120s")
+                  attempts.append((client, "timeout"))
+                  continue
+
+              if proc.returncode == 0 and proc.stdout.strip():
+                  try:
+                      info = json.loads(proc.stdout)
+                  except json.JSONDecodeError:
+                      print(f"[{client}] FAILED: could not parse yt-dlp JSON")
+                      attempts.append((client, "invalid JSON from yt-dlp"))
+                      continue
+
+                  formats = info.get("formats") or []
+                  heights = sorted({
+                      int(f["height"])
+                      for f in formats
+                      if isinstance(f, dict) and f.get("height")
+                  })
+                  title = info.get("title") or "(no title)"
+                  duration = info.get("duration")
+                  duration_text = (
+                      f"{duration}s" if duration is not None else "unknown"
+                  )
+                  heights_text = (
+                      ", ".join(f"{h}p" for h in heights) if heights else "none"
+                  )
+
+                  # Summary only: no full JSON, no stream URLs.
+                  print(f"[{client}] SUCCESS")
+                  print(f"  Title:          {title}")
+                  print(f"  Duration:       {duration_text}")
+                  print(f"  Formats count:  {len(formats)}")
+                  print(f"  Heights:        {heights_text}")
+
+                  write_summary([
+                      "## YouTube extraction test",
+                      "",
+                      f"Extraction succeeded with player_client=`{client}`.",
+                      "",
+                      f"- **Title:** {title}",
+                      f"- **Duration:** {duration_text}",
+                      f"- **Formats count:** {len(formats)}",
+                      f"- **Heights:** {heights_text}",
+                      "",
+                      "Attempts before success: "
+                      + (", ".join(f"`{c}` ({r})" for c, r in attempts)
+                         if attempts else "none"),
+                  ])
+                  sys.exit(0)
+
+              # --- Failure for this client ---
+              stderr = (proc.stderr or "").strip()
+              lowered = stderr.lower()
+              if any(marker in lowered for marker in BOT_MARKERS):
+                  reason = "bot-block / sign-in required by YouTube"
+                  print(
+                      f"[{client}] FAILED: YouTube appears to be bot-blocking "
+                      "this runner (sign-in / bot check). This is a known "
+                      "limitation of datacenter IPs; no cookies/login/PO "
+                      "token are used in this test, so there is no bypass "
+                      "attempted here."
+                  )
+              else:
+                  reason = f"yt-dlp exited with code {proc.returncode}"
+                  print(f"[{client}] FAILED: {reason}")
+
+              if stderr:
+                  tail = "\n".join(redact(stderr).splitlines()[-5:])
+                  print(f"[{client}] Last error lines:\n{tail}")
+
+              attempts.append((client, reason))
+
+          # --- All clients failed ---
+          print("")
+          print("All player clients failed: " + ", ".join(CLIENTS))
+          print(
+              "Most likely cause: YouTube bot-blocking GitHub-hosted "
+              "(datacenter) runner IPs. Try again later, or run yt-dlp "
+              "from a residential connection to compare."
+          )
+          write_summary([
+              "## YouTube extraction test",
+              "",
+              "Extraction failed for all player clients.",
+              "",
+              "| Player client | Result |",
+              "| --- | --- |",
+              *[f"| `{c}` | {r} |" for c, r in attempts],
+              "",
+              "Most likely cause: YouTube bot-blocking GitHub-hosted "
+              "(datacenter) runner IPs. No cookies, login, or PO token "
+              "were used in this test.",
+          ])
+          sys.exit(1)
+          PY
