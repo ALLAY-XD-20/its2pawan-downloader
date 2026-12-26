@@ -114,6 +114,7 @@
     <p class="lede">The live site runs the <strong>full API</strong>: this Vercel frontend proxies same-origin <code>/api</code> server-side to the VPS backend (fixed IP, no domain needed), so media info, the download queue, live progress, merging and MP3 conversion all work here. Downloaded files <strong>auto-delete after 48 hours</strong>. The old Vercel lite serverless mode is documented below for reference. Read the limits section before integrating.</p>
 
     <ul class="toc" aria-label="On this page">
+      <li><a href="#personal-api">Use your own API</a></li>
       <li><a href="#install-backend">Install backend first</a></li>
       <li><a href="#deployments">Deployments</a></li>
       <li><a href="#quickstart">Quickstart</a></li>
@@ -196,6 +197,9 @@ python backend.py</code></pre>
             <tr><td>VPS, using your own domain</td><td><code>https://api.example.com/api</code></td><td><code>https://api.example.com/api/health</code></td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="note" id="personal-api">
+        <p><strong>Use your own API on this website:</strong> tap the small settings (gear) button at the top of the <a href="/">downloader page</a> to open the personal menu, paste your API base URL (it must end with <code>/api</code>), and press <strong>Save API</strong>. The site health-checks your API first and only saves it if the check passes; the URL is stored only in your browser. <strong>Reset to built-in</strong> switches back to this site's built-in <code>/api</code> any time. Normal visitors do not need to change anything. Note: because this site is HTTPS, a public API must also be HTTPS (plain <code>http://</code> is blocked by the browser), except a backend on your own computer such as <code>http://127.0.0.1:8000/api</code>. Your backend must also allow this site's origin in its CORS settings.</p>
       </div>
       <p class="muted">The IP and domain above are examples — replace them with your own server IP or domain. For a public setup, a domain with HTTPS (like the last example) is the better choice, because plain HTTP over an IP address is not encrypted.</p>
 

@@ -33,7 +33,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261226-6">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261226-7">
 
   <script type="application/ld+json">
   {
@@ -95,6 +95,9 @@
         <a href="#legal">Legal</a>
         <a class="api-docs-link" href="/api/docs">API Docs</a>
       </nav>
+      <button class="icon-btn settings-btn" id="settingsBtn" type="button" aria-label="Settings — apna API add karo" aria-haspopup="dialog" aria-controls="personalMenu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </header>
 
@@ -386,9 +389,37 @@
     </div>
   </footer>
 
+
+  <!-- Personal menu: apna API (chhota settings button se khulta hai) -->
+  <div class="modal-backdrop" id="personalMenu" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="personalMenuTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="personalMenuTitle">Personal settings</h2>
+          <p>Apna backend chalate ho to uska API yahan add karo. Normal use ke liye kuch badalne ki zarurat nahi hai.</p>
+        </div>
+        <button class="icon-btn" id="personalMenuClose" type="button" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="personalApiForm" novalidate>
+        <label class="modal-label" for="personalApiInput">Apna API base URL</label>
+        <input class="modal-input" id="personalApiInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="https://api.example.com/api" aria-describedby="personalApiHint personalApiError">
+        <p class="field-hint" id="personalApiHint">URL ke end me <code>/api</code> zarur rakho, jaise <code>https://api.example.com/api</code> ya apne PC ke liye <code>http://127.0.0.1:8000/api</code>. Pehle backend VPS ya Windows par install karo — guide <a href="/api/docs">API Docs</a> me hai. Ye setting sirf is browser me save hoti hai.</p>
+        <p class="field-error" id="personalApiError" role="alert" hidden></p>
+        <p class="modal-current" id="personalApiCurrent" role="status" aria-live="polite"></p>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="personalApiSave" type="submit"><span>Save API</span><span class="spinner" aria-hidden="true"></span></button>
+          <button class="btn btn-ghost" id="personalApiReset" type="button">Reset to built-in</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="assets/js/config.js?v=20261226-6"></script>
-  <script src="assets/js/app.js?v=20261226-6" defer></script>
+  <script src="assets/js/config.js?v=20261226-7"></script>
+  <script src="assets/js/app.js?v=20261226-7" defer></script>
 </body>
 </html>
