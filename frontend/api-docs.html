@@ -114,6 +114,7 @@
     <p class="lede">The live site runs the <strong>full API</strong>: this Vercel frontend proxies same-origin <code>/api</code> server-side to the VPS backend (fixed IP, no domain needed), so media info, the download queue, live progress, merging and MP3 conversion all work here. Downloaded files <strong>auto-delete after 48 hours</strong>. The old Vercel lite serverless mode is documented below for reference. Read the limits section before integrating.</p>
 
     <ul class="toc" aria-label="On this page">
+      <li><a href="#install-backend">Install backend first</a></li>
       <li><a href="#deployments">Deployments</a></li>
       <li><a href="#quickstart">Quickstart</a></li>
       <li><a href="#quality">Quality values</a></li>
@@ -124,6 +125,100 @@
       <li><a href="#limits">Limits &amp; rules</a></li>
       <li><a href="#legal">Legal</a></li>
     </ul>
+
+
+    <section id="install-backend" aria-labelledby="install-backend-title">
+      <h2 id="install-backend-title">Before you use the API: install the backend first</h2>
+      <p>Please read this part first, because it saves a lot of confusion. The API does not run by itself. The website is only the front end — the real work (reading media info, downloading, merging video and audio, and making MP3 files) is done by the backend program. So before you call any API endpoint, you must first install and start the backend on your own VPS or computer. If the backend is not running, the API calls will fail, and that is expected.</p>
+      <p class="muted">Once the backend is running, test it with the health check. If you get a JSON reply with <code>"status": "ok"</code>, you are ready to use the rest of the API.</p>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <p><span class="tag tag-solid">Option A</span></p>
+          <h3>VPS / Linux server (one command)</h3>
+          <p>If you have a Linux VPS, this is the easiest way. Log in to your server, then run this one line. It downloads the installer from the official GitHub repo and sets the backend up for you:</p>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>curl -fsSL "https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/install-backend.sh?v=3" | sudo bash</code></pre>
+          </div>
+          <p>Wait for the installer to finish. After that, your API base URL will look like this (use your own server IP):</p>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>http://5.83.134.130:8000/api</code></pre>
+          </div>
+          <p class="muted">Quick test: open <code>http://5.83.134.130:8000/api/health</code> in your browser, or run <code>curl http://5.83.134.130:8000/api/health</code>. If it does not reply, check that port <code>8000</code> is open in your VPS firewall / security group.</p>
+        </div>
+
+        <div class="card">
+          <p><span class="tag">Option B</span></p>
+          <h3>Windows computer (step by step)</h3>
+          <p>You can also run the backend on your own Windows PC. Just follow these steps in order:</p>
+          <ol>
+            <li><strong>Install Python 3.11 or newer</strong> and <strong>ffmpeg</strong>. The easy way is with winget (open PowerShell or Windows Terminal):</li>
+          </ol>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>winget install Python.Python.3.12
+winget install Gyan.FFmpeg</code></pre>
+          </div>
+          <p class="muted">If you use Chocolatey instead, run <code>choco install python ffmpeg -y</code> in an admin PowerShell. Or install them manually from <a href="https://www.python.org/downloads/" rel="noopener">python.org</a> and <a href="https://ffmpeg.org/download.html" rel="noopener">ffmpeg.org</a>. During the Python install, tick <strong>&ldquo;Add python.exe to PATH&rdquo;</strong>. For a manual ffmpeg install, add its <code>bin</code> folder to your Windows PATH yourself. Then close and reopen your terminal and check both work:</p>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>python --version
+ffmpeg -version</code></pre>
+          </div>
+          <ol start="2">
+            <li><strong>Download the backend files</strong> — <code>backend.py</code> and <code>requirements-backend.txt</code> — from the GitHub repo <a href="https://github.com/Its2Pawan/its2pawan-downloader" rel="noopener">Its2Pawan/its2pawan-downloader</a>, and put both files in the same folder.</li>
+            <li><strong>Install the Python packages</strong> and <strong>start the backend</strong>. Open a terminal in that folder and run:</li>
+          </ol>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>pip install -r requirements-backend.txt
+python backend.py</code></pre>
+          </div>
+          <p>Keep that terminal window open while you use the API — closing it stops the backend. Your API is now running on your own computer at:</p>
+          <div class="codeblock">
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+            <pre><code>http://127.0.0.1:8000/api</code></pre>
+          </div>
+          <p class="muted">Quick test: open <code>http://127.0.0.1:8000/api/health</code> in your browser. You should see a small JSON reply.</p>
+        </div>
+      </div>
+
+      <h3>API base URL examples</h3>
+      <p class="muted">Every API call starts with a base URL, and the base URL always ends with <code>/api</code>. Pick the one that matches where you installed the backend:</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Where the backend runs</th><th>API base URL</th><th>Health check</th></tr></thead>
+          <tbody>
+            <tr><td>Your Windows PC (local)</td><td><code>http://127.0.0.1:8000/api</code></td><td><code>http://127.0.0.1:8000/api/health</code></td></tr>
+            <tr><td>VPS, using its IP address</td><td><code>http://5.83.134.130:8000/api</code></td><td><code>http://5.83.134.130:8000/api/health</code></td></tr>
+            <tr><td>VPS, using your own domain</td><td><code>https://api.example.com/api</code></td><td><code>https://api.example.com/api/health</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">The IP and domain above are examples — replace them with your own server IP or domain. For a public setup, a domain with HTTPS (like the last example) is the better choice, because plain HTTP over an IP address is not encrypted.</p>
+
+      <h3>Endpoints at a glance</h3>
+      <p class="muted">These are all the endpoints. Add the path to your base URL — for example, base <code>http://5.83.134.130:8000/api</code> plus <code>/health</code> gives <code>http://5.83.134.130:8000/api/health</code>. Please do not add <code>/api</code> twice. Full details, request bodies and examples for each endpoint are in the <a href="#endpoints">Endpoints</a> section below.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Method</th><th>Path (after the base URL)</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET</code></td><td><code>/health</code></td><td>Check the backend is running.</td></tr>
+            <tr><td><code>POST</code></td><td><code>/info</code></td><td>Get title, thumbnail and available formats for a link.</td></tr>
+            <tr><td><code>POST</code></td><td><code>/jobs</code></td><td>Create a download job (video or MP3).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/jobs</code></td><td>List download jobs.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/jobs/{id}</code></td><td>Check one job and its progress.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/jobs/{id}/file</code></td><td>Download the finished file.</td></tr>
+            <tr><td><code>DELETE</code></td><td><code>/jobs/{id}</code></td><td>Delete a job and its file.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <p><strong>In short:</strong> install the backend first, check <code>/api/health</code>, and only then start calling the API. That one habit will save you most &ldquo;the API is not working&rdquo; problems.</p>
+      </div>
+    </section>
 
     <section id="deployments" aria-labelledby="deployments-title">
       <h2 id="deployments-title">Deployments and base URLs</h2>
@@ -138,7 +233,7 @@
             <li>Production: your own backend domain, for example <code>https://api.example.com</code></li>
             <li>Endpoints live under <code>/api/...</code> on that host</li>
           </ul>
-          <p class="muted">The web frontend talks to same-origin <code>/api</code> by default, and its Settings panel can point it at a backend base URL such as <code>https://api.example.com/api</code>.</p>
+          <p class="muted">Install the backend first (see <a href="#install-backend">Install the backend first</a> above), then use its base URL — for example <code>https://api.example.com/api</code> — in your own code or client.</p>
         </div>
         <div class="card">
           <p><span class="tag">Lite</span></p>
