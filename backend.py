@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Its2Pawan Downloader — single-file FastAPI backend (full mode, for a VPS).
+"""Media Explorer Downloader — single-file FastAPI backend (full mode, for a VPS).
 
 Queue + ffmpeg merge + true MP3 in ONE file. Runs on a VPS, NOT on Vercel
 serverless (short timeouts, ephemeral filesystem, no ffmpeg there). The
@@ -943,14 +943,14 @@ async def lifespan(_app: FastAPI):
     cleanup_thread = threading.Thread(
         target=_cleanup_loop, name="expiry-cleanup", daemon=True)
     cleanup_thread.start()
-    logger.info("Its2Pawan Downloader backend v%s ready (download dir: %s)",
+    logger.info("Media Explorer Downloader backend v%s ready (download dir: %s)",
                 VERSION, settings.download_dir)
     yield
     _cleanup_stop.set()
 
 
 app = FastAPI(
-    title="Its2Pawan Downloader API",
+    title="Media Explorer Downloader API",
     version=VERSION,
     description=(
         "Full-mode backend: queued yt-dlp downloads (144p-1080p MP4 with "

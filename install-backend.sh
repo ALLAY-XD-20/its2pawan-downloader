@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Its2Pawan Downloader — one-line VPS backend install
+# Media Explorer Downloader — one-line VPS backend install
 # Usage (install or fix/update an existing install, idempotent):
 #   curl -fsSL "https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/install-backend.sh?v=2" | sudo bash
 set -euo pipefail
@@ -8,7 +8,7 @@ REPO_RAW="https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main"
 INSTALL_DIR="${INSTALL_DIR:-/opt/its2pawan-downloader}"
 PORT="${PORT:-8000}"
 
-echo "==> Its2Pawan Downloader backend install"
+echo "==> Media Explorer Downloader backend install"
 echo "    Directory: $INSTALL_DIR"
 echo "    Port: $PORT"
 
@@ -59,7 +59,7 @@ fi
 echo "==> Creating systemd service..."
 cat > /etc/systemd/system/its2pawan-downloader.service <<EOF
 [Unit]
-Description=Its2Pawan Downloader backend
+Description=Media Explorer Downloader backend
 After=network-online.target
 Wants=network-online.target
 

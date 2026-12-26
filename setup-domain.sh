@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Its2Pawan Downloader — nginx + HTTPS setup
+# Media Explorer Downloader — nginx + HTTPS setup
 # Usage: curl -fsSL https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/setup-domain.sh | sudo bash -s -- api.your-domain.com
 set -euo pipefail
 

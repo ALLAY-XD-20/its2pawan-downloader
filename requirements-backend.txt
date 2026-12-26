@@ -1,4 +1,4 @@
-# Its2Pawan Downloader — VPS backend only (single backend.py).
+# Media Explorer Downloader — VPS backend only (single backend.py).
 # NOT for Vercel: root requirements.txt stays yt-dlp-only for api/*.py.
 # yt-dlp is deliberately not upper-pinned — extractor fixes ship in yt-dlp
 # releases, update it often:
