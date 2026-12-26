@@ -27,6 +27,13 @@ Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
 > Render, Railway or Fly.io. See
 > [Deployment: Vercel lite mode vs Docker full mode](#deployment-vercel-lite-mode-vs-docker-full-mode).
 
+> **Backend first:** the frontend always calls the built-in same-origin
+> `/api` — there is no in-page API settings panel and no per-user API URL
+> to set. Self-hosting? Install/run the backend first (on a VPS, or on
+> Windows for local use), then point the deployment's `/api` proxy at it.
+> Brief install steps: the site's [`/api/docs`](#api-documentation) page
+> (`frontend/api-docs.html`).
+
 ## Features
 
 - **No ads, no popups, no fake buttons.** One page, one job, in a pure
@@ -98,9 +105,8 @@ worker, queue or stored file.
 |  quality, poll job  |   /api/jobs          |  HTML + CSS + vanilla JS     |
 +----------+----------+   /api/jobs/{id}     +---------------+--------------+
            |              /api/jobs/{id}/file                |
-           |                                                 | apiBase in
-           |            apiBase = Docker backend URL          | assets/js/config.js
-           |            (lite mode: same-origin api/*.py)     | (default "/api")     
+           |                                                 | built-in "/api"
+           |            same-origin /api (proxied to backend) | (no settings panel)  
            v                                                 v
 +--------------------------------------------------------------------------+
 |  Backend (Docker)  ->  VPS / Render / Railway / Fly.io                   |
@@ -175,11 +181,12 @@ python3 -m http.server 5500 --directory frontend
 # open http://localhost:5500
 ```
 
-For split local dev, set `apiBase` in `frontend/assets/js/config.js` to
-"http://localhost:8000/api"` (the default `"/api"` assumes the same-origin
-Vercel lite functions), and make sure `CORS_ORIGINS` includes `http://localhost:5500`.
-Helper scripts are also provided: `./scripts/run-local.sh` and
-`./scripts/run-docker.sh`.
+The page always calls the built-in same-origin `/api`, so for split local
+dev serve the frontend behind a proxy that forwards `/api` to the backend
+on `http://localhost:8000` (or run the backend first on your VPS/Windows
+machine and use the deployed site, whose `/api` proxy points at it — see
+[`/api/docs`](#api-documentation)). Helper scripts are also provided:
+`./scripts/run-local.sh` and `./scripts/run-docker.sh`.
 
 ### Docker (backend)
 
@@ -213,9 +220,11 @@ Copy `.env.example` to `.env` for Docker/local runs. Never commit a real
 | `YTDLP_COOKIES_FILE` | _(unset)_ | Optional path to an operator-owned Netscape cookies file for sites that require login. Env-only, never accepted via the API, never commit it, never share it. |
 
 Frontend runtime config lives in `frontend/assets/js/config.js`
-(`apiBase`, `pollIntervalMs`, `requestTimeoutMs`); `frontend/config.example.js`
-documents the same shape. Users can also override `apiBase` from the page's
-Settings panel (stored in their browser's localStorage).
+(`pollIntervalMs`, `requestTimeoutMs`); `frontend/config.example.js`
+documents the same shape. The API base is not configurable per user: the
+page always uses the built-in same-origin `/api` (no settings panel, no
+browser-stored override) — operators route `/api` to the backend at deploy
+time (see the `vercel.json` rewrite).
 
 ## API documentation
 
@@ -459,8 +468,9 @@ releases.
 1. Import the repo in Vercel (framework preset: Other / static). No build
    command is needed; the Python functions in `api/` are detected
    automatically.
-2. Keep `apiBase: "/api"` in `frontend/assets/js/config.js` so the page
-   calls the same-origin lite functions.
+2. Nothing to configure in the page: it always calls the built-in
+   same-origin `/api`, which the deployment routes to the backend/lite
+   functions.
 3. Redeploy and verify `GET /api/health` returns `"mode": "vercel-lite"`,
    then open `/api/docs` and test `POST /api/info` with a public link of
    your own content. If YouTube answers with a bot-check error, that is the
@@ -665,7 +675,8 @@ sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
 
 **8. HTTPS (mandatory).** The Vercel frontend is HTTPS and browsers block
 an HTTPS page calling a plain-HTTP API (mixed content), so
-`http://VPS-IP:8000` as `apiBase` will never work from the live site.
+calling a plain-HTTP `http://VPS-IP:8000` API directly from the live
+HTTPS site will never work (the site's built-in `/api` proxy avoids this).
 With DNS from step 1 live:
 
 ```bash
@@ -684,12 +695,11 @@ unlike Vercel lite mode):
 
 Interactive API docs (Swagger) are at `https://api.your-domain.com/api/docs`.
 
-**9. Point the frontend at the VPS** — see the next section. Set
-`apiBase: "https://api.your-domain.com/api"` in
-`frontend/assets/js/config.js`, push, then sync the ALLAY-XD-20 fork
-Vercel deploys from and let it redeploy. Hard-refresh the site afterwards;
-if you ever set an API base in the page's Settings panel, clear it — that
-localStorage override wins over `config.js`.
+**9. Point the deployment's `/api` at the VPS** — see the next section.
+The page itself needs no setup (built-in `/api` only, no settings panel):
+update the `/api/:path*` rewrite destination in `vercel.json` to your
+backend, push, then sync the ALLAY-XD-20 fork Vercel deploys from and let
+it redeploy. Hard-refresh the site afterwards.
 
 **10. Keep yt-dlp current** — sites change and extractors break; this is
 the most common cause of sudden download failures:
@@ -707,22 +717,19 @@ running. A VPS IP can still be bot-checked by YouTube/Instagram — the API
 reports that honestly as `platform_blocked`; it never uses cookies or
 login to work around it.
 
-### 3. Point the frontend at the Docker/VPS backend
+### 3. Point the deployment's `/api` at the Docker/VPS backend
 
-Set in `frontend/assets/js/config.js`:
-
-```js
-window.APP_CONFIG = { apiBase: "https://api.your-domain.com/api", ... };
-```
-
-and add your Vercel origin to the backend's `CORS_ORIGINS`. This switches
-the page from lite mode to the full queue/merge/MP3 backend; the `/api/docs`
-page stays available either way. Do not add a blanket `/api/*` rewrite in
-`vercel.json` pointing at a placeholder host: it would shadow the lite
-functions and the `/api/docs` rewrite. Redeploy (syncing the fork first if
-that is what Vercel tracks, per the note above), then verify
-`GET /api/health` returns `"worker_available": true` before testing a real
-download of your own content.
+Install/run the backend first (VPS, or Windows for local use — brief steps
+on the [`/api/docs`](#api-documentation) page). The frontend always calls
+the built-in same-origin `/api` and has no settings panel, so routing is an
+operator/deploy-time job: set the `/api/:path*` rewrite destination in
+`vercel.json` to your backend (the live site proxies to the VPS this way),
+keeping the `/api/docs` rewrite first so the docs page stays available.
+This switches the page from lite mode to the full queue/merge/MP3 backend.
+Redeploy (syncing the fork first if that is what Vercel tracks, per the
+note above), then verify `GET /api/health` returns
+`"worker_available": true` before testing a real download of your own
+content.
 
 ### Production checklist
 
@@ -849,6 +856,10 @@ redirect-target guard, rate limiter) against mocked data, including the
 bot-check error mapping and the no-stream-URL-leak rule for info payloads.
 No test performs a real extraction or download.
 
+`tests/test_frontend_api_config.py` locks in the frontend contract: no API
+settings panel / per-user API-base override, and the built-in same-origin
+`/api` base is what the page uses.
+
 `tests/test_backend_single.py` covers the single-file VPS `backend.py` the
 same way: health (`worker_available: true`), Swagger at `/api/docs`, mocked
 `/api/info`, the full job create -> status -> file -> delete flow, optional
@@ -873,7 +884,7 @@ its2pawan-downloader/
 |   `-- assets/
 |       |-- css/style.css
 |       |-- js/app.js
-|       |-- js/config.js       apiBase etc. (edit for your deployment)
+|       |-- js/config.js       poll/timeout only (API base is built-in /api)
 |       |-- favicon.svg
 |       `-- og-cover.svg
 |-- backend/
@@ -901,7 +912,7 @@ its2pawan-downloader/
 | Symptom | Likely cause and fix |
 |---|---|
 | Jobs stay `queued` forever | `worker_available:false` in `/api/health` — worker not wired/started; check backend logs. |
-| Browser console CORS error | Frontend origin missing from backend `CORS_ORIGINS`, or `apiBase` points at the wrong host. |
+| Browser console CORS / `/api` error | Backend not installed/running yet, or the deployment's `/api` rewrite points at the wrong host; for direct backend calls, frontend origin missing from `CORS_ORIGINS`. |
 | `422 Unsupported site` | Domain not on the allowlist (by design), or a lookalike/shortener domain. Use the canonical site URL. |
 | `422 Could not read this link` | Private/login-walled/DRM media, removed video, or yt-dlp needs an update — rebuild the image. |
 | `429 Too many requests` | Per-IP rate limit; wait for `Retry-After` or raise `RATE_LIMIT_REQUESTS`. |
