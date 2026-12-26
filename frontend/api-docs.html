@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>API Documentation — Its2Pawan Downloader</title>
-  <meta name="description" content="Its2Pawan Downloader API documentation: health, media info, download jobs with queue and progress, file download, delete, quality values 144p to 1080p and MP3 128/192/320, error codes, curl examples, and the Vercel lite endpoint with its real limits.">
+  <meta name="description" content="Its2Pawan Downloader API documentation: health, media info, download jobs with queue and progress, file download, delete, quality values 144p to 1080p and MP3 128/192/320, error codes, curl examples, the Vercel lite endpoint with its real limits, and the manual-only GitHub Actions workflows.">
   <meta name="author" content="Pawan Kumar (Its2Pawan) — Vibe Coder">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#000000">
@@ -119,6 +119,7 @@
       <li><a href="#quality">Quality values</a></li>
       <li><a href="#endpoints">Endpoints</a></li>
       <li><a href="#vercel-lite">Vercel lite</a></li>
+      <li><a href="#github-workflows">GitHub workflows</a></li>
       <li><a href="#errors">Error codes</a></li>
       <li><a href="#limits">Limits &amp; rules</a></li>
       <li><a href="#legal">Legal</a></li>
@@ -448,6 +449,40 @@ curl -G -L -OJ "https://YOUR-DEPLOYMENT.vercel.app/api/download" \
         </ul>
         <p>For guaranteed 1080p merging, exact MP3 bitrates, large files, queueing and progress, run the Docker backend and use the <code>/api/jobs</code> flow.</p>
       </div>
+    </section>
+
+    <section id="github-workflows" aria-labelledby="github-workflows-title">
+      <h2 id="github-workflows-title">GitHub Actions workflows (manual only)</h2>
+      <p class="muted">Two manually triggered (<code>workflow_dispatch</code>) workflows exist for testing and one-off downloads of your own or licensed content. Neither runs on a schedule, on push, or from this website: both are started by hand from the repository's <strong>Actions</strong> tab (select the workflow, then <strong>Run workflow</strong>), and running them requires write access to the repository. Neither workflow uses cookies, a logged-in account, or a PO token, and neither bypasses login walls, bot-checks or DRM — if the platform blocks the GitHub-hosted runner's IP or demands sign-in, the run fails with that error instead of working around it.</p>
+      <div class="grid grid-2">
+        <div class="card">
+          <p><span class="tag">Diagnostic</span></p>
+          <h3><code>youtube-test</code> workflow</h3>
+          <p>Started manually from the Actions tab. It tests whether yt-dlp extraction for a YouTube link works from a GitHub-hosted runner at all: that the runner's IP is not bot-checked, that formats are listed, and that the extraction path used by the downloader behaves there.</p>
+          <p class="muted">Use it to tell "the link or platform is the problem" apart from "this server's IP is blocked" before blaming the frontend, the Vercel lite functions or the Docker backend. It is a test, not a download service, and it is not wired into this site.</p>
+        </div>
+        <div class="card">
+          <p><span class="tag">Manual download</span></p>
+          <h3><code>download</code> workflow</h3>
+          <p>Started manually from the Actions tab with two inputs:</p>
+          <ul>
+            <li><code>url</code> — the link to content you own or are licensed to download.</li>
+            <li><code>quality</code> — the quality to fetch (for example <code>720p</code>, <code>1080p</code> or an MP3 audio option, as offered in the run form).</li>
+          </ul>
+          <p>The workflow downloads and processes the file on the GitHub-hosted runner (yt-dlp, with ffmpeg merging/conversion where the quality needs it) and uploads the finished file as a workflow artifact with <strong>1-day retention</strong>. After that day GitHub deletes the artifact and the workflow must be run again to recreate it.</p>
+        </div>
+      </div>
+      <div class="note">
+        <p><strong>Artifact access warning.</strong> Downloading a workflow artifact requires GitHub sign-in, but this repository is public, so any signed-in GitHub user can download an artifact while it exists. Only run the workflow for content you own or are licensed to use.</p>
+      </div>
+      <h3>Why this website does not trigger the workflows</h3>
+      <p>Site-triggered downloads are <strong>not enabled</strong>. This website does not call the GitHub API, does not dispatch either workflow, and no GitHub token is configured for it. That is deliberate, for now:</p>
+      <ul>
+        <li>Triggering a workflow from the site would require a GitHub token stored server-side in the <strong>Vercel environment variables</strong> — never in code, never committed to the repository, and never shipped to the browser.</li>
+        <li>If that is ever done, the token must be a <strong>fine-grained personal access token scoped to this single repository only, with Actions write permission and nothing else</strong>, so a leak cannot touch other repositories or account settings.</li>
+        <li>A public download button that dispatches workflows is an abuse risk: anyone could burn the repository's <strong>GitHub Actions minutes</strong>, queue unlimited runs, and use the runner as a free downloader. It would need authentication, strict per-user rate limiting, input validation and a minutes budget before it could be exposed safely.</li>
+      </ul>
+      <p class="muted">Until those protections exist, the honest state is: the workflows are manual, maintainer-only tools, and this site runs in Vercel lite mode (or against a Docker backend) as documented above. Only download content you own or have the right to download — see <a href="#legal">Legal</a>.</p>
     </section>
 
     <section id="errors" aria-labelledby="errors-title">
