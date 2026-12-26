@@ -17,8 +17,9 @@ def test_vercel_rewrite_proxies_api_to_fixed_vps_ip():
     config = json.loads((ROOT / "vercel.json").read_text())
     rewrites = config["rewrites"]
     # Docs page route is preserved before the generic proxy.
-    assert rewrites[0] == {"source": "/api/docs", "destination": "/api-docs"}
-    assert rewrites[1] == {
+    assert rewrites[0] == {"source": "/docs", "destination": "/api-docs"}
+    assert rewrites[1] == {"source": "/api/docs", "destination": "/api-docs"}
+    assert rewrites[2] == {
         "source": "/api/:path*",
         "destination": "http://5.83.134.130:8000/api/:path*",
     }

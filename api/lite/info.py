@@ -14,12 +14,18 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
+import pathlib
+import random
+import re
+import socket
 import threading
 import time
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from urllib.request import ProxyHandler, Request, build_opener
 
 # --- allowlist: mirror of backend/app/security.py ALLOWED_DOMAINS ---
 ALLOWED_DOMAINS = frozenset(
@@ -135,6 +141,121 @@ def check_rate_limit(ip: str) -> None:
         bucket.append(now)
 
 
+
+# --- Public-proxy rotation (Lite): direct first, proxy only on IP-block ---
+# SECURITY: list is UNTRUSTED. Only http:// + global public IP literal +
+# port accepted (no credentials/socks/https/hostnames/private/reserved ->
+# no DNS rebinding). No cookies/login/API keys ever sent (public links
+# only). Default ON in Lite (operator request: Vercel IP is bot-blocked);
+# disable with USE_PROXY_ROTATION=0 in Vercel env.
+PROXY_LIST_URL = os.getenv(
+    "PROXY_LIST_URL",
+    "https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt").strip()
+_PROXY_LINE_RE = re.compile(r"^(?:http://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
+
+def _proxy_enabled() -> bool:
+    raw = os.getenv("USE_PROXY_ROTATION")
+    if raw is None: return True  # Lite default ON (operator request)
+    return raw.strip().lower() in ("1","true","yes","on")  # fail-closed
+
+def _proxy_max_retries() -> int:
+    try: return max(0, min(5, int(os.getenv("PROXY_MAX_RETRIES", "3"))))
+    except ValueError: return 3
+
+def parse_proxy_line(line: str):
+    m = _PROXY_LINE_RE.match((line or "").strip())
+    if not m: return None
+    host, port_text = m.groups()
+    try:
+        ip = ipaddress.ip_address(host); port = int(port_text)
+    except ValueError: return None
+    if (not ip.is_global or _is_private_or_reserved(host)
+            or host == "5.83.134.130"  # own VPS: no self-SSRF
+            or port not in (80, 443, 3128, 8080, 8081, 8888, 9000, 1080)):
+        return None
+    return f"http://{host}:{port}"
+
+def parse_proxy_list(text: str, limit: int = 2000) -> list:
+    seen = {}
+    for line in (text or "").splitlines():
+        p = parse_proxy_line(line)
+        if p: seen.setdefault(p, None)
+        if len(seen) >= limit: break
+    return list(seen)
+
+class _ProxyPool:
+    """Fetch + /tmp cache + TCP health-check + rotate. Bounded for 30s fn."""
+    def __init__(self):
+        self._lock = threading.Lock(); self._proxies = []
+        self._fetched_at = 0.0; self._index = 0; self._cooldown = {}
+    def _cache_file(self):
+        return pathlib.Path(os.getenv("TMPDIR", "/tmp")) / ".lite-proxy-cache.txt"
+    def _fetch_remote(self):
+        parsed = urlparse(PROXY_LIST_URL)
+        if (parsed.scheme != "https" or parsed.username or parsed.password
+                or parsed.hostname != "raw.githubusercontent.com"
+                or parsed.port not in (None, 443)):
+            return []
+        req = Request(PROXY_LIST_URL, headers={"User-Agent": "media-explorer-downloader-lite"})
+        with build_opener(ProxyHandler({})).open(req, timeout=5) as resp:
+            raw = resp.read(2*1024*1024+1)
+        if len(raw) > 2*1024*1024: return []
+        return parse_proxy_list(raw.decode("utf-8", "ignore"))
+    def _load(self):
+        ttl = 3600; now = time.time()
+        if self._proxies and now - self._fetched_at < ttl: return self._proxies
+        proxies = []; cache = self._cache_file()
+        try:
+            if cache.is_file() and now - cache.stat().st_mtime < ttl:
+                proxies = parse_proxy_list(cache.read_text(errors="ignore"))
+        except OSError: proxies = []
+        if not proxies:
+            try: proxies = self._fetch_remote()
+            except Exception:
+                try:
+                    if cache.is_file(): proxies = parse_proxy_list(cache.read_text(errors="ignore"))
+                except OSError: proxies = []
+            if proxies:
+                try: cache.write_text("\n".join(proxies) + "\n")
+                except OSError: pass
+        if proxies:
+            random.shuffle(proxies); self._proxies = proxies; self._fetched_at = now
+        return self._proxies
+    @staticmethod
+    def _tcp_ok(proxy, timeout=1.5):
+        p = urlparse(proxy)
+        try:
+            with socket.create_connection((p.hostname, p.port), timeout=timeout): return True
+        except OSError: return False
+    def next_proxy(self, exclude=None):
+        if not _proxy_enabled(): return None
+        exclude = exclude or set()
+        with self._lock:
+            proxies = list(self._load()); start = self._index; self._index += 1
+        if not proxies: return None
+        now = time.time(); checked = 0
+        for offset in range(len(proxies)):
+            proxy = proxies[(start+offset) % len(proxies)]
+            if proxy in exclude or self._cooldown.get(proxy, 0) > now: continue
+            checked += 1
+            if checked > 8: break
+            if self._tcp_ok(proxy): return proxy
+            self.mark_bad(proxy)
+        return None
+    def mark_bad(self, proxy, cooldown_seconds=600):
+        if proxy:
+            with self._lock: self._cooldown[proxy] = time.time() + cooldown_seconds
+    def status(self):
+        return {"proxy_rotation_enabled": _proxy_enabled(),
+                "proxy_pool_size": len(self._proxies),
+                "proxy_max_retries": _proxy_max_retries()}
+
+proxy_pool = _ProxyPool()
+
+def _is_blocked_error(exc, url) -> bool:
+    return map_extract_error(exc, url).code in (
+        "platform_blocked", "proxy_unavailable", "upstream_timeout")
+
 class _SilentLogger:
     def debug(self, msg): pass
     def info(self, msg): pass
@@ -167,7 +288,7 @@ def _has_usable_format(info: dict) -> bool:
     return bool(info.get("url"))
 
 
-def _extract_once(url: str, client: str | None = None) -> dict:
+def _extract_once(url: str, client: str | None = None, proxy: str | None = None) -> dict:
     import yt_dlp  # deferred: keeps cold start + unit tests light
 
     opts = {
@@ -182,6 +303,8 @@ def _extract_once(url: str, client: str | None = None) -> dict:
         "nocheckcertificate": False,
         # No cookiefile / username / password / PO token: public links only.
     }
+    # Pin proxy always: "" blocks yt-dlp picking HTTP_PROXY env (bypass).
+    opts["proxy"] = proxy or ""
     if client:
         opts["extractor_args"] = {"youtube": {"player_client": [client]}}
     with yt_dlp.YoutubeDL(opts) as ydl:
@@ -199,13 +322,15 @@ def _extract_once(url: str, client: str | None = None) -> dict:
     return info
 
 
-def _extract(url: str) -> dict:
-    """Single extract; YouTube tries each player client until one works."""
+def _extract_direct(url: str, deadline: float) -> dict:
+    """Direct extract; YouTube tries player clients until one works.
+    With proxy rotation on, only first 3 clients direct so time budget
+    remains for proxy retries inside the 30s function limit."""
     if not _is_youtube(url):
         return _extract_once(url)
-    deadline = time.monotonic() + EXTRACT_TIMEOUT
-    last_error: Exception | None = None
-    for client in YOUTUBE_CLIENTS:
+    clients = YOUTUBE_CLIENTS[:3] if _proxy_enabled() else YOUTUBE_CLIENTS
+    last_error = None
+    for client in clients:
         remaining = deadline - time.monotonic()
         if remaining < 1.5:
             break
@@ -215,7 +340,7 @@ def _extract(url: str) -> dict:
                 timeout=min(YOUTUBE_ATTEMPT_TIMEOUT, remaining))
         except FutureTimeout as exc:
             last_error = exc
-        except Exception as exc:  # bot-block / format / network: next client
+        except Exception as exc:
             last_error = exc
             if map_extract_error(exc, url).code in _TERMINAL_CODES:
                 raise
@@ -226,6 +351,39 @@ def _extract(url: str) -> dict:
     raise ApiError(503, "upstream_timeout",
                    "YouTube took too long to respond. Please try again.")
 
+
+def _extract(url: str) -> dict:
+    """Direct first; on IP-block rotate public proxies (Lite default ON)."""
+    deadline = time.monotonic() + EXTRACT_TIMEOUT
+    try:
+        return _extract_direct(url, deadline)
+    except Exception as direct_error:
+        if (not _proxy_enabled() or urlparse(url).scheme != "https"
+                or not _is_blocked_error(direct_error, url)):
+            raise
+        last_error = direct_error
+        tried = set()
+        for _ in range(_proxy_max_retries()):
+            if deadline - time.monotonic() < 2:
+                break
+            proxy = proxy_pool.next_proxy(exclude=tried)
+            if not proxy:
+                break
+            tried.add(proxy)
+            client = "default" if _is_youtube(url) else None
+            pool = ThreadPoolExecutor(max_workers=1)
+            try:
+                return pool.submit(_extract_once, url, client, proxy).result(
+                    timeout=min(YOUTUBE_ATTEMPT_TIMEOUT,
+                                max(1.0, deadline - time.monotonic())))
+            except Exception as exc:
+                last_error = exc
+                proxy_pool.mark_bad(proxy)
+                if map_extract_error(exc, url).code in _TERMINAL_CODES:
+                    raise
+            finally:
+                pool.shutdown(wait=False)
+        raise last_error
 
 def map_extract_error(exc: Exception, url: str) -> ApiError:
     """Turn yt-dlp/platform failures into clean human JSON errors (never 502)."""
@@ -239,6 +397,10 @@ def map_extract_error(exc: Exception, url: str) -> ApiError:
     if any(k in text for k in ("private video", "private account", "this account is private")):
         return ApiError(403, "private_media",
                         f"This {platform} post is private, so it cannot be fetched.")
+    if any(k in text for k in ("proxy", "407", "tunnel", "socks")):
+        return ApiError(503, "proxy_unavailable",
+                        f"{platform} could not be reached through the "
+                        "current route. Please try again, or use System Core mode.")
     if any(k in text for k in (
         "login required", "log in", "sign in", "cookies", "not a bot",
         "captcha", "age-restricted", "confirm your age", "rate-limit",
@@ -251,7 +413,8 @@ def map_extract_error(exc: Exception, url: str) -> ApiError:
             "sign in, so the link could not be fetched here even though it "
             "may be public. This is not a problem with your link; please do "
             "not share login or cookies. Other supported sites may still "
-            "work, and YouTube needs the full Docker/VPS backend.",
+            "work. Lite already retried through proxy rotation; try again "
+            "or use System Core mode.",
         )
     if any(k in text for k in (
         "unavailable", "removed", "deleted", "does not exist", "not found",
@@ -265,7 +428,7 @@ def map_extract_error(exc: Exception, url: str) -> ApiError:
             f"{platform} returned no usable format for this server "
             "(its IP/client is restricted). This is not a problem with "
             "your link; please do not share login or cookies. YouTube "
-            "needs the full Docker/VPS backend.",
+            "Try again or use System Core mode.",
         )
     if any(k in text for k in ("unsupported url", "no suitable extractor")):
         return ApiError(422, "unsupported_url",

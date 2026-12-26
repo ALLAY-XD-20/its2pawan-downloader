@@ -394,8 +394,11 @@ backend answers health with `"mode": "vps-full"`,
   direct download, no queue/merge/conversion). Your own custom API base
   is added from the top settings gear menu (no Custom selector button).
   Choice is saved in localStorage.
-- **Blocked-IP proxy rotation (opt-in, OFF by default):** set
-  `USE_PROXY_ROTATION=1` in the backend `.env` and restart. Only after a
+- **Blocked-IP proxy rotation:** in **Lite mode it is ON by default**
+  (Vercel IPs are bot-blocked by YouTube; disable with
+  `USE_PROXY_ROTATION=0` in Vercel env). On the VPS backend it stays
+  opt-in: set `USE_PROXY_ROTATION=1` in the backend `.env` and restart.
+  Only after a
   direct attempt is IP-blocked does the backend retry through public HTTP
   proxies from `PROXY_LIST_URL` (default
   `https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt`,

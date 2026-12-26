@@ -48,6 +48,10 @@
   "trailingSlash": false,
   "rewrites": [
     {
+      "source": "/docs",
+      "destination": "/api-docs"
+    },
+    {
       "source": "/api/docs",
       "destination": "/api-docs"
     },

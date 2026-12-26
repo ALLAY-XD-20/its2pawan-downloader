@@ -477,7 +477,7 @@ def test_portrait_effective_height_is_short_side(download, info):
 def test_youtube_fallback_order_and_first_success(shared, monkeypatch):
     calls = []
 
-    def fake_once(url, client=None):
+    def fake_once(url, client=None, proxy=None):
         calls.append(client)
         if client in ("default", "ios_producer"):
             raise Exception("Sign in to confirm you're not a bot")
@@ -490,9 +490,10 @@ def test_youtube_fallback_order_and_first_success(shared, monkeypatch):
 
 
 def test_youtube_fallback_all_clients_fail(shared, monkeypatch):
+    monkeypatch.setenv("USE_PROXY_ROTATION", "0")  # direct-only: all 8 clients
     calls = []
 
-    def fake_once(url, client=None):
+    def fake_once(url, client=None, proxy=None):
         calls.append(client)
         raise Exception("Sign in to confirm you're not a bot")
 
@@ -510,7 +511,7 @@ def test_youtube_fallback_all_clients_fail(shared, monkeypatch):
 def test_youtube_fallback_stops_on_terminal_error(shared, monkeypatch):
     calls = []
 
-    def fake_once(url, client=None):
+    def fake_once(url, client=None, proxy=None):
         calls.append(client)
         raise Exception("This is a private video")
 
@@ -524,7 +525,7 @@ def test_non_youtube_single_attempt_no_client(shared, monkeypatch):
     calls = []
     monkeypatch.setattr(
         shared, "_extract_once",
-        lambda url, client=None: calls.append(client) or {"id": "ig"})
+        lambda url, client=None, proxy=None: calls.append(client) or {"id": "ig"})
     assert shared._extract("https://www.instagram.com/reel/abc/") == {"id": "ig"}
     assert calls == [None]
 

@@ -1211,7 +1211,7 @@ app.add_middleware(
     allow_credentials=False,
 )
 
-_PUBLIC_PATHS = {"/api/health", "/api/docs", "/api/openapi.json", "/"}
+_PUBLIC_PATHS = {"/api/health", "/api/docs", "/api/openapi.json", "/", "/docs"}
 
 
 @app.middleware("http")
@@ -1330,6 +1330,12 @@ async def root() -> RedirectResponse:
     return RedirectResponse(url="/api/docs")
 
 
+@app.get("/docs", include_in_schema=False)
+async def docs_redirect() -> RedirectResponse:
+    # VPS users naturally open :8000/docs — send them to the real docs.
+    return RedirectResponse(url="/api/docs")
+
+
 @app.get("/api/health", tags=["system"])
 async def health() -> dict:
     try:
@@ -1355,7 +1361,7 @@ async def health() -> dict:
             "GET /api/health", "POST /api/info", "POST /api/jobs",
             "GET /api/jobs", "GET /api/jobs/{id}",
             "GET /api/jobs/{id}/file", "DELETE /api/jobs/{id}",
-            "GET /api/docs",
+            "GET /api/docs", "GET /docs",
         ],
         "time": _now().isoformat(),
     }

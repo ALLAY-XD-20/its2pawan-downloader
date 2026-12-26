@@ -153,3 +153,13 @@ def test_format_selector_nearest_lower():
 def test_sanitize_filename():
     assert backend.sanitize_filename("../../etc/passwd", "mp4") == "etc passwd.mp4"
     assert backend.sanitize_filename("", "mp3") == "download.mp3"
+
+
+def test_docs_route_redirects_to_api_docs():
+    from fastapi.testclient import TestClient
+    client = TestClient(backend.app, follow_redirects=False)
+    for path in ("/docs", "/"):
+        r = client.get(path)
+        assert r.status_code in (302, 307), path
+        assert r.headers["location"] == "/api/docs"
+    assert "/docs" in backend._PUBLIC_PATHS
