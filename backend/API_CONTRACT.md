@@ -1,4 +1,4 @@
-# Its2Pawan Downloader — Backend API Contract
+# Media Explorer Downloader — Backend API Contract
 
 Base URL (dev): `http://localhost:8000` · All bodies JSON · Errors: `{"detail": "message"}`
 
