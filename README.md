@@ -471,7 +471,203 @@ then `fly volumes create downloads` and mount it at `/app/downloads` in
 `fly deploy`. Keep a single machine running: the job store is in-memory, so
 multiple machines would each see different jobs.
 
-### 3. Point the frontend at the Docker backend
+### 2b. Deploy on a VPS without Docker (single `backend.py` + systemd + nginx)
+
+Full mode also runs as one file, `backend.py`, on any Debian/Ubuntu VPS —
+no Docker needed. The frontend stays on Vercel; only this backend moves.
+Replace `api.your-domain.com` with your real API subdomain everywhere below.
+The default `CORS_ORIGINS` is already
+`https://its2pawan-downloader.vercel.app`.
+
+**1. DNS first.** Add an `A` record: `api` → your VPS public IP. Wait until
+`ping api.your-domain.com` resolves to the VPS before requesting a
+certificate in step 7.
+
+**2. Install system packages** (ffmpeg is required for stream merging and
+MP3 extraction; it cannot be pip-installed):
+
+```bash
+sudo apt update
+sudo apt install -y ffmpeg python3 python3-venv python3-pip \
+  nginx certbot python3-certbot-nginx git curl ca-certificates
+ffmpeg -version | head -1 && python3 --version   # Python 3.10+ required
+```
+
+**3. Get the code and install Python deps** in a venv, as a dedicated user:
+
+```bash
+sudo useradd --system --create-home --home-dir /opt/its2pawan-downloader downloader
+sudo -u downloader git clone https://github.com/Its2Pawan/its2pawan-downloader.git \
+  /opt/its2pawan-downloader/app
+cd /opt/its2pawan-downloader/app
+sudo -u downloader python3 -m venv .venv
+sudo -u downloader .venv/bin/pip install --upgrade pip
+sudo -u downloader .venv/bin/pip install -r requirements-backend.txt
+# requirements-backend.txt = fastapi, uvicorn[standard], pydantic, yt-dlp.
+# Equivalent one-liner:
+#   .venv/bin/pip install fastapi "uvicorn[standard]" pydantic yt-dlp
+sudo -u downloader mkdir -p downloads
+```
+
+**4. Configure `.env`** (never commit the real one). `backend.py` reads
+plain environment variables; systemd loads this file in step 6, and the
+smoke test in step 5 sources it manually:
+
+```bash
+sudo -u downloader cp .env.example .env
+sudo -u downloader nano .env
+```
+
+```ini
+HOST=127.0.0.1
+PORT=8000
+# Exact frontend origin, scheme included, NO trailing slash. Not "*".
+CORS_ORIGINS=https://its2pawan-downloader.vercel.app
+DOWNLOAD_DIR=/opt/its2pawan-downloader/app/downloads
+MAX_FILE_SIZE_MB=500
+MAX_DURATION_SECONDS=7200
+RATE_LIMIT_REQUESTS=30
+RATE_LIMIT_WINDOW_SECONDS=60
+MAX_CONCURRENT_DOWNLOADS=2
+FILE_EXPIRY_HOURS=24
+# Optional: set BACKEND_API_KEY to require header X-API-Key on /api/*
+# (health/docs stay public). Empty = open API, a warning is logged.
+# Note the public website does not send this header, so only set it if
+# you call the API yourself or put your own auth in front.
+BACKEND_API_KEY=
+```
+
+**5. Smoke-test the run command** before wiring systemd (Ctrl+C to stop):
+
+```bash
+cd /opt/its2pawan-downloader/app
+sudo -u downloader bash -c 'set -a; . ./.env; set +a; .venv/bin/python backend.py'
+# in a second terminal:
+curl http://127.0.0.1:8000/api/health
+```
+
+Keep one process/worker: the job store is in-memory, so extra workers
+would each see different jobs. Bind `127.0.0.1`, not `0.0.0.0` — nginx is
+the only public entry point and port 8000 stays closed to the internet.
+
+**6. systemd service** — create
+`/etc/systemd/system/its2pawan-downloader.service`:
+
+```ini
+[Unit]
+Description=Its2Pawan Downloader backend (FastAPI + yt-dlp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=downloader
+Group=downloader
+WorkingDirectory=/opt/its2pawan-downloader/app
+EnvironmentFile=/opt/its2pawan-downloader/app/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/its2pawan-downloader/app/.venv/bin/uvicorn backend:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/its2pawan-downloader/app/downloads
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now its2pawan-downloader
+sudo systemctl status its2pawan-downloader
+curl http://127.0.0.1:8000/api/health
+# logs: journalctl -u its2pawan-downloader -f
+```
+
+**7. nginx reverse proxy** — create
+`/etc/nginx/sites-available/its2pawan-downloader`:
+
+```nginx
+server {
+    listen 80;
+    server_name api.your-domain.com;
+
+    # Request bodies are tiny JSON; finished files are responses, so this
+    # does NOT need to match MAX_FILE_SIZE_MB.
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # /api/info extraction and large file streaming are slow by
+        # design; nginx defaults (60s) would cut them off.
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/its2pawan-downloader /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
+# Do NOT open 8000 in the firewall.
+```
+
+**8. HTTPS (mandatory).** The Vercel frontend is HTTPS and browsers block
+an HTTPS page calling a plain-HTTP API (mixed content), so
+`http://VPS-IP:8000` as `apiBase` will never work from the live site.
+With DNS from step 1 live:
+
+```bash
+sudo certbot --nginx -d api.your-domain.com
+sudo certbot renew --dry-run   # confirm auto-renewal works
+curl https://api.your-domain.com/api/health
+```
+
+Expected health response (full mode — note `worker_available: true`,
+unlike Vercel lite mode):
+
+```json
+{"status":"ok","mode":"vps-full","version":"1.0.0","yt_dlp_available":true,
+ "ffmpeg_available":true,"worker_available":true,"jobs":0}
+```
+
+Interactive API docs (Swagger) are at `https://api.your-domain.com/api/docs`.
+
+**9. Point the frontend at the VPS** — see the next section. Set
+`apiBase: "https://api.your-domain.com/api"` in
+`frontend/assets/js/config.js`, push, then sync the ALLAY-XD-20 fork
+Vercel deploys from and let it redeploy. Hard-refresh the site afterwards;
+if you ever set an API base in the page's Settings panel, clear it — that
+localStorage override wins over `config.js`.
+
+**10. Keep yt-dlp current** — sites change and extractors break; this is
+the most common cause of sudden download failures:
+
+```bash
+cd /opt/its2pawan-downloader/app
+sudo -u downloader .venv/bin/pip install -U yt-dlp
+sudo systemctl restart its2pawan-downloader
+curl https://api.your-domain.com/api/health
+```
+
+Restarting forgets in-memory job records (finished files remain in
+`downloads/` until expiry cleanup), so update when no downloads are
+running. A VPS IP can still be bot-checked by YouTube/Instagram — the API
+reports that honestly as `platform_blocked`; it never uses cookies or
+login to work around it.
+
+### 3. Point the frontend at the Docker/VPS backend
 
 Set in `frontend/assets/js/config.js`:
 
@@ -579,8 +775,11 @@ content you own or have the right to download — see
 - Format metadata returned to clients has stream URLs stripped; finished
   files are served only from inside `DOWNLOAD_DIR` (path-traversal guard),
   and server paths are never exposed in job objects.
-- There is no user authentication built in. If you expose this publicly, put
-  it behind your own auth/reverse-proxy rules and keep the rate limits on —
+- There is no user authentication built in. The single-file `backend.py`
+  supports an optional shared secret (`BACKEND_API_KEY`, sent as header
+  `X-API-Key`; empty = open API with a startup warning), but the public
+  website does not send that header. If you expose this publicly, put it
+  behind your own auth/reverse-proxy rules and keep the rate limits on —
   an open downloader will be abused and can get your server IP rate-limited
   or banned by source sites.
 
@@ -610,6 +809,12 @@ redirect-target guard, rate limiter) against mocked data, including the
 bot-check error mapping and the no-stream-URL-leak rule for info payloads.
 No test performs a real extraction or download.
 
+`tests/test_backend_single.py` covers the single-file VPS `backend.py` the
+same way: health (`worker_available: true`), Swagger at `/api/docs`, mocked
+`/api/info`, the full job create -> status -> file -> delete flow, optional
+`BACKEND_API_KEY` enforcement, domain/private-host blocks, nearest-lower
+quality selection and filename sanitisation.
+
 ## Project structure
 
 ```text
@@ -618,6 +823,8 @@ its2pawan-downloader/
 |   |-- health.py              GET /api/health (mode: vercel-lite)
 |   |-- info.py                POST /api/info (extract only, no download)
 |   `-- download.py            GET /api/download (direct-format redirect)
+|-- backend.py                 single-file VPS backend (full mode, no Docker)
+|-- requirements-backend.txt   fastapi, uvicorn, pydantic, yt-dlp (backend.py)
 |-- requirements.txt           yt-dlp for the api/ functions (Vercel)
 |-- frontend/                  static black-theme site (Vercel)
 |   |-- index.html

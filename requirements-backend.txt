@@ -1,0 +1,9 @@
+# Its2Pawan Downloader — VPS backend only (single backend.py).
+# NOT for Vercel: root requirements.txt stays yt-dlp-only for api/*.py.
+# yt-dlp is deliberately not upper-pinned — extractor fixes ship in yt-dlp
+# releases, update it often:
+#   .venv/bin/pip install -U yt-dlp && sudo systemctl restart its2pawan-downloader
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+pydantic>=2.6,<3.0
+yt-dlp>=2024.8.6
