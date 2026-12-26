@@ -1,7 +1,7 @@
 /*
  * Its2Pawan Downloader — frontend logic.
  *
- * API contract (base configurable, default same-origin "/api"):
+ * API contract (built-in same-origin base "/api"):
  *   POST   {base}/info        { url }                    -> { title, thumbnail, duration, platform, formats: [{ height, label }] }
  *   POST   {base}/jobs        { url, quality, format }   -> job { id, status, progress, filename, filesize, error }
  *                               quality: "720" | "mp3-192"   format: "mp4" | "mp3"
@@ -11,15 +11,13 @@
  *   GET    {base}/health                                 -> { status, mode?, vercel_lite? }
  *   GET    {base}/download?url=..&quality=720|mp3-192    -> direct file (vercel-lite mode only)
  *
- * Base resolution order: localStorage override (Settings panel)
- *   > window.APP_CONFIG.apiBase (assets/js/config.js) > "/api".
+ * The API base is always the built-in "/api" (same origin).
  */
 (function () {
   "use strict";
 
   /* ---------------- constants ---------------- */
 
-  var LS_API_BASE = "its2pawan_downloader_api_base";
   var LS_HISTORY = "its2pawan_downloader_history";
   var LS_JOBS = "its2pawan_downloader_jobs";
   var HISTORY_LIMIT = 30;
@@ -125,16 +123,8 @@
   function $(id) { return document.getElementById(id); }
 
   var els = {
-    settingsToggle: $("settingsToggle"),
-    settingsPanel: $("settingsPanel"),
-    settingsClose: $("settingsClose"),
     backendStatus: $("backendStatus"),
     backendStatusText: $("backendStatusText"),
-    apiDocsLinks: document.querySelectorAll(".api-docs-link"),
-    settingsForm: $("settingsForm"),
-    apiBaseInput: $("apiBaseInput"),
-    apiBaseReset: $("apiBaseReset"),
-    apiBaseCurrent: $("apiBaseCurrent"),
     fetchForm: $("fetchForm"),
     urlInput: $("urlInput"),
     urlField: document.querySelector(".url-field"),
@@ -276,53 +266,10 @@
 
   /* ---------------- api config ---------------- */
 
-  function normalizeApiBase(raw) {
-    var base = String(raw || "").trim();
-    if (!base) return "/api";
-    base = base.replace(/\/+$/, "");
-    if (!base) return "/api";
-    if (/^https?:\/\//i.test(base)) {
-      try {
-        var parsed = new URL(base);
-        if (!parsed.pathname || parsed.pathname === "/") parsed.pathname = "/api";
-        return parsed.href.replace(/\/+$/, "");
-      } catch (err) {
-        return base;
-      }
-    }
-    if (base.charAt(0) !== "/") base = "/" + base;
-    return base;
-  }
-
-  function getApiBase() {
-    var override = "";
-    try { override = window.localStorage.getItem(LS_API_BASE) || ""; } catch (err) { override = ""; }
-    if (override.trim()) return normalizeApiBase(override);
-    var configured = window.APP_CONFIG && window.APP_CONFIG.apiBase;
-    return normalizeApiBase(configured || "/api");
-  }
+  var API_BASE = "/api";
 
   function apiUrl(path) {
-    return getApiBase() + path;
-  }
-
-  function refreshSettingsUi() {
-    var base = getApiBase();
-    var override = "";
-    try { override = window.localStorage.getItem(LS_API_BASE) || ""; } catch (err) { override = ""; }
-    // Default base is shown as text, never as a pre-filled/selected input
-    // value: the input stays empty and its placeholder explains the default.
-    els.apiBaseCurrent.textContent = base === "/api" ? "Built-in API (/api)" : base;
-    els.apiBaseInput.placeholder = base === "/api"
-      ? "Khali chhodo = Built-in API (/api)"
-      : "Khali chhodo = " + base;
-    if (document.activeElement !== els.apiBaseInput) {
-      els.apiBaseInput.value =
-        override.trim() && normalizeApiBase(override) !== "/api" ? base : "";
-    }
-    Array.prototype.forEach.call(els.apiDocsLinks, function (link) {
-      link.href = apiUrl("/docs");
-    });
+    return API_BASE + path;
   }
 
   /* ---------------- backend status ---------------- */
@@ -1266,82 +1213,6 @@
     });
   }
 
-  /* ---------------- settings ---------------- */
-
-  // Panel is closed by default (hidden in HTML too). It opens only from the
-  // Settings button and closes via the button, the close (x) button, a
-  // click/tap outside, or Escape.
-  function openSettings() {
-    refreshSettingsUi();
-    els.settingsPanel.hidden = false;
-    els.settingsPanel.style.display = "";
-    els.settingsToggle.setAttribute("aria-expanded", "true");
-    // Focus without selecting any text. On touch devices focus the close
-    // button instead of the input, so the keyboard does not jump open.
-    var finePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
-    if (finePointer) els.apiBaseInput.focus();
-    else if (els.settingsClose) els.settingsClose.focus();
-  }
-
-  function closeSettings(returnFocus) {
-    var wasOpen = !els.settingsPanel.hidden;
-    els.settingsPanel.hidden = true;
-    // Belt-and-braces: a stylesheet display rule on .settings-panel would
-    // override the hidden attribute, so keep it visually closed too.
-    els.settingsPanel.style.display = "none";
-    els.settingsToggle.setAttribute("aria-expanded", "false");
-    if (returnFocus && wasOpen) els.settingsToggle.focus();
-  }
-
-  els.settingsToggle.addEventListener("click", function () {
-    if (els.settingsPanel.hidden) openSettings();
-    else closeSettings(false);
-  });
-
-  if (els.settingsClose) {
-    els.settingsClose.addEventListener("click", function () { closeSettings(true); });
-  }
-
-  document.addEventListener("click", function (event) {
-    if (els.settingsPanel.hidden) return;
-    if (els.settingsPanel.contains(event.target)) return;
-    if (els.settingsToggle.contains(event.target)) return;
-    closeSettings(false);
-  });
-
-  document.addEventListener("keydown", function (event) {
-    if ((event.key === "Escape" || event.key === "Esc") && !els.settingsPanel.hidden) {
-      closeSettings(true);
-    }
-  });
-
-  els.settingsForm.addEventListener("submit", function (event) {
-    event.preventDefault();
-    var raw = els.apiBaseInput.value.trim();
-    var base = normalizeApiBase(raw);
-    try {
-      // Empty input (or an explicit /api) means the built-in API: store no
-      // override, so the input stays empty with its placeholder next time.
-      if (!raw || base === "/api") window.localStorage.removeItem(LS_API_BASE);
-      else window.localStorage.setItem(LS_API_BASE, base);
-    } catch (err) { /* ignore */ }
-    refreshSettingsUi();
-    closeSettings(true);
-    toast(
-      getApiBase() === "/api" ? "Built-in API (/api) use ho raha hai." : "API base saved: " + getApiBase(),
-      "success"
-    );
-    checkBackendHealth();
-  });
-
-  els.apiBaseReset.addEventListener("click", function () {
-    try { window.localStorage.removeItem(LS_API_BASE); } catch (err) { /* ignore */ }
-    els.apiBaseInput.value = "";
-    refreshSettingsUi();
-    toast("Built-in API (/api) par reset ho gaya.", "info");
-    checkBackendHealth();
-  });
-
   /* ---------------- platform grid ---------------- */
 
   function renderPlatformGrid() {
@@ -1358,8 +1229,6 @@
   renderPlatformGrid();
   renderChips();
   renderHistory();
-  refreshSettingsUi();
-  closeSettings(false);
   updatePlatformHint();
   restoreJobs();
   refreshQueueChrome();
