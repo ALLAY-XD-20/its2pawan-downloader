@@ -343,7 +343,7 @@
         status === "checking" ? "Server check ho raha hai..."
         : status === "offline" ? "Download server offline hai"
         : state.backend.vercelLite ? "Download server online hai (Lite mode)"
-        : "Download server online hai";
+        : "Download server online hai (Full mode)";
     }
     if (els.addQueueLabel) {
       els.addQueueLabel.textContent =
