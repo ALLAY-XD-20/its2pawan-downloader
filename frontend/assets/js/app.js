@@ -1,0 +1,1078 @@
+/*
+ * Its2Pawan Downloader — frontend logic.
+ *
+ * API contract (base configurable, default same-origin "/api"):
+ *   POST   {base}/info        { url }                    -> { title, thumbnail, duration, platform, formats: [{ height, label }] }
+ *   POST   {base}/jobs        { url, quality, format }   -> job { id, status, progress, filename, filesize, error }
+ *                               quality: "720" | "mp3-192"   format: "mp4" | "mp3"
+ *   GET    {base}/jobs/{id}                              -> job (status: queued | downloading | processing | done | error)
+ *   GET    {base}/jobs/{id}/file                         -> the finished file
+ *   DELETE {base}/jobs/{id}                              -> removes the job
+ *
+ * Base resolution order: localStorage override (Settings panel)
+ *   > window.APP_CONFIG.apiBase (assets/js/config.js) > "/api".
+ */
+(function () {
+  "use strict";
+
+  /* ---------------- constants ---------------- */
+
+  var LS_API_BASE = "its2pawan_downloader_api_base";
+  var LS_HISTORY = "its2pawan_downloader_history";
+  var LS_JOBS = "its2pawan_downloader_jobs";
+  var HISTORY_LIMIT = 30;
+
+  var VIDEO_QUALITIES = [
+    { height: 144, tag: "Low" },
+    { height: 240, tag: "SD" },
+    { height: 360, tag: "SD" },
+    { height: 480, tag: "SD+" },
+    { height: 720, tag: "HD" },
+    { height: 1080, tag: "Full HD" }
+  ];
+  var AUDIO_QUALITIES = [
+    { kbps: 128, tag: "Small file" },
+    { kbps: 192, tag: "Balanced" },
+    { kbps: 320, tag: "Best audio" }
+  ];
+
+  var STATUS_LABELS = {
+    queued: "Queued",
+    downloading: "Downloading",
+    processing: "Processing",
+    done: "Done",
+    error: "Failed"
+  };
+
+  /* Inline SVG platform marks (simplified, drawn for this UI). */
+  function svgIcon(inner, filled) {
+    var attrs = filled
+      ? 'fill="currentColor"'
+      : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+    return '<svg viewBox="0 0 24 24" ' + attrs + ' aria-hidden="true">' + inner + "</svg>";
+  }
+
+  var ICONS = {
+    link: svgIcon('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+    play: svgIcon('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/>'),
+    check: svgIcon('<path d="M20 6 9 17l-5-5"/>'),
+    alert: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5h.01"/>'),
+    info: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>'),
+    download: svgIcon('<path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>'),
+    trash: svgIcon('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/>'),
+    retry: svgIcon('<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'),
+    reuse: svgIcon('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>')
+  };
+
+  var PLATFORMS = [
+    {
+      id: "youtube", name: "YouTube", tagline: "Videos & Shorts",
+      color: "linear-gradient(140deg,#ff3b30,#c40000)",
+      hosts: ["youtube.com", "youtu.be", "youtube-nocookie.com", "music.youtube.com"],
+      icon: svgIcon('<rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="currentColor" stroke="none"/><path d="m10.2 9.3 4.8 2.7-4.8 2.7z" fill="#c40000"/>', true)
+    },
+    {
+      id: "instagram", name: "Instagram", tagline: "Reels & posts",
+      color: "linear-gradient(140deg,#f9a826,#e1306c 55%,#833ab4)",
+      hosts: ["instagram.com", "instagr.am"],
+      icon: svgIcon('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.2 6.8h.01"/>')
+    },
+    {
+      id: "tiktok", name: "TikTok", tagline: "Short videos",
+      color: "linear-gradient(140deg,#25f4ee,#161823 55%,#fe2c55)",
+      hosts: ["tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
+      icon: svgIcon('<path d="M9 18.5a3.5 3.5 0 1 1-3.5-3.5c.3 0 .7 0 1 .1"/><path d="M9 18.5V5l10-2v11.5"/><circle cx="15.5" cy="14.5" r="3.5"/>')
+    },
+    {
+      id: "x", name: "X (Twitter)", tagline: "Posts & clips",
+      color: "linear-gradient(140deg,#3a3f4b,#000)",
+      hosts: ["x.com", "twitter.com", "mobile.twitter.com"],
+      icon: svgIcon('<path d="M4 4l16 16M20 4L4 20" stroke-width="2.8"/>')
+    },
+    {
+      id: "facebook", name: "Facebook", tagline: "Videos & Reels",
+      color: "linear-gradient(140deg,#2d9bf0,#0b5ed7)",
+      hosts: ["facebook.com", "fb.watch", "fb.com", "m.facebook.com"],
+      icon: svgIcon('<path d="M14.5 8.5H17V4.5h-2.5C12 4.5 10 6.5 10 9v2.5H7.5v4H10V21h4.5v-5.5h2.6l.9-4h-3.5V9c0-.3.2-.5.5-.5z"/>', true)
+    },
+    {
+      id: "vimeo", name: "Vimeo", tagline: "Creator videos",
+      color: "linear-gradient(140deg,#35b6e8,#0f7ea8)",
+      hosts: ["vimeo.com", "player.vimeo.com"],
+      icon: svgIcon('<path d="M4 5l6 14h3L19 5h-3.4L11.6 15 8.2 5z"/>', true)
+    },
+    {
+      id: "twitch", name: "Twitch", tagline: "Clips & VODs",
+      color: "linear-gradient(140deg,#a970ff,#5c16c5)",
+      hosts: ["twitch.tv", "clips.twitch.tv"],
+      icon: svgIcon('<path d="M5 3h16v11l-4.5 4.5H12L9.5 21H6v-2.5H4z"/><path d="M10 8v5M15.5 8v5"/>')
+    },
+    {
+      id: "soundcloud", name: "SoundCloud", tagline: "Audio tracks",
+      color: "linear-gradient(140deg,#ff9a3c,#f50)",
+      hosts: ["soundcloud.com", "on.soundcloud.com"],
+      icon: svgIcon('<path d="M3 15v-3M6.5 17V9M10 18V7"/><path d="M13 18h5.5a3.5 3.5 0 0 0 .6-6.9A5.5 5.5 0 0 0 13 9.6z"/>')
+    },
+    {
+      id: "reddit", name: "Reddit", tagline: "Posts & videos",
+      color: "linear-gradient(140deg,#ff7a45,#e03d00)",
+      hosts: ["reddit.com", "redd.it", "old.reddit.com"],
+      icon: svgIcon('<circle cx="12" cy="13.5" r="7"/><circle cx="9" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1" fill="currentColor" stroke="none"/><path d="M9 16.5c.9.8 5.1.8 6 0"/><path d="M12 6.5 14 3.5l3 .8"/><circle cx="17.8" cy="4.4" r="1.4"/>')
+    },
+    {
+      id: "generic", name: "Direct link", tagline: "MP4 / media URL",
+      color: "linear-gradient(140deg,#7c5cff,#00c2ff)",
+      hosts: [],
+      icon: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')
+    }
+  ];
+
+  /* ---------------- dom ---------------- */
+
+  function $(id) { return document.getElementById(id); }
+
+  var els = {
+    settingsToggle: $("settingsToggle"),
+    settingsPanel: $("settingsPanel"),
+    settingsForm: $("settingsForm"),
+    apiBaseInput: $("apiBaseInput"),
+    apiBaseReset: $("apiBaseReset"),
+    apiBaseCurrent: $("apiBaseCurrent"),
+    fetchForm: $("fetchForm"),
+    urlInput: $("urlInput"),
+    urlField: document.querySelector(".url-field"),
+    platformIcon: $("platformIcon"),
+    platformHint: $("platformHint"),
+    urlError: $("urlError"),
+    clearUrlBtn: $("clearUrlBtn"),
+    pasteBtn: $("pasteBtn"),
+    fetchBtn: $("fetchBtn"),
+    infoSkeleton: $("infoSkeleton"),
+    infoEmpty: $("infoEmpty"),
+    mediaPanel: $("mediaPanel"),
+    mediaThumb: $("mediaThumb"),
+    thumbFallback: $("thumbFallback"),
+    mediaDuration: $("mediaDuration"),
+    mediaPlatform: $("mediaPlatform"),
+    mediaTitle: $("mediaTitle"),
+    mediaUrl: $("mediaUrl"),
+    factDuration: $("factDuration"),
+    factFormats: $("factFormats"),
+    factSelected: $("factSelected"),
+    videoChips: $("videoChips"),
+    audioChips: $("audioChips"),
+    qualityNote: $("qualityNote"),
+    addQueueBtn: $("addQueueBtn"),
+    fetchAnotherBtn: $("fetchAnotherBtn"),
+    jobList: $("jobList"),
+    queueEmpty: $("queueEmpty"),
+    queueCount: $("queueCount"),
+    navQueueBadge: $("navQueueBadge"),
+    historyList: $("historyList"),
+    historyEmpty: $("historyEmpty"),
+    clearHistoryBtn: $("clearHistoryBtn"),
+    platformGrid: $("platformGrid"),
+    toastStack: $("toastStack")
+  };
+
+  /* ---------------- state ---------------- */
+
+  var state = {
+    currentUrl: "",
+    currentInfo: null,
+    selected: { quality: "720", format: "mp4", label: "720p MP4" },
+    availableHeights: null, // null = unknown, all enabled
+    jobs: new Map(),        // id -> entry
+    history: loadJson(LS_HISTORY, [])
+  };
+
+  /* ---------------- small helpers ---------------- */
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function loadJson(key, fallback) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      return parsed == null ? fallback : parsed;
+    } catch (err) {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (err) { /* storage full/blocked: non-fatal */ }
+  }
+
+  function safeMediaUrl(url) {
+    if (!url || typeof url !== "string") return "";
+    try {
+      var parsed = new URL(url, window.location.href);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+    } catch (err) { /* fall through */ }
+    return "";
+  }
+
+  function formatDuration(duration) {
+    if (duration == null || duration === "") return "";
+    if (typeof duration === "string" && /^\d{1,2}(:\d{2}){1,2}$/.test(duration.trim())) return duration.trim();
+    var seconds = Number(duration);
+    if (!isFinite(seconds) || seconds <= 0) return typeof duration === "string" ? duration : "";
+    seconds = Math.round(seconds);
+    var h = Math.floor(seconds / 3600);
+    var m = Math.floor((seconds % 3600) / 60);
+    var s = seconds % 60;
+    var mm = h > 0 && m < 10 ? "0" + m : String(m);
+    var ss = s < 10 ? "0" + s : String(s);
+    return h > 0 ? h + ":" + mm + ":" + ss : mm + ":" + ss;
+  }
+
+  function formatBytes(bytes) {
+    if (bytes == null || bytes === "") return "";
+    if (typeof bytes === "string" && /[a-zA-Z]/.test(bytes)) return bytes;
+    var n = Number(bytes);
+    if (!isFinite(n) || n <= 0) return "";
+    var units = ["B", "KB", "MB", "GB"];
+    var i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+    return (i === 0 ? String(Math.round(n)) : n.toFixed(n >= 100 ? 0 : 1)) + " " + units[i];
+  }
+
+  function formatDateTime(timestamp) {
+    try {
+      return new Date(timestamp).toLocaleString(undefined, {
+        day: "numeric", month: "short", hour: "numeric", minute: "2-digit"
+      });
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function clampProgress(value) {
+    var n = Number(value);
+    if (!isFinite(n)) return 0;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+
+  /* ---------------- toasts ---------------- */
+
+  function toast(message, type) {
+    type = type || "info";
+    var icons = { success: ICONS.check, error: ICONS.alert, info: ICONS.info };
+    var node = document.createElement("div");
+    node.className = "toast toast-" + type;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
+    node.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + "</span><span>" + escapeHtml(message) + "</span>";
+    els.toastStack.appendChild(node);
+    window.setTimeout(function () {
+      node.classList.add("is-leaving");
+      window.setTimeout(function () { node.remove(); }, 320);
+    }, 4200);
+  }
+
+  /* ---------------- api config ---------------- */
+
+  function normalizeApiBase(raw) {
+    var base = String(raw || "").trim();
+    if (!base) return "/api";
+    base = base.replace(/\/+$/, "");
+    if (!base) return "/api";
+    if (/^https?:\/\//i.test(base)) {
+      try {
+        var parsed = new URL(base);
+        if (!parsed.pathname || parsed.pathname === "/") parsed.pathname = "/api";
+        return parsed.href.replace(/\/+$/, "");
+      } catch (err) {
+        return base;
+      }
+    }
+    if (base.charAt(0) !== "/") base = "/" + base;
+    return base;
+  }
+
+  function getApiBase() {
+    var override = "";
+    try { override = window.localStorage.getItem(LS_API_BASE) || ""; } catch (err) { override = ""; }
+    if (override.trim()) return normalizeApiBase(override);
+    var configured = window.APP_CONFIG && window.APP_CONFIG.apiBase;
+    return normalizeApiBase(configured || "/api");
+  }
+
+  function apiUrl(path) {
+    return getApiBase() + path;
+  }
+
+  function refreshSettingsUi() {
+    var base = getApiBase();
+    els.apiBaseCurrent.textContent = base;
+    if (document.activeElement !== els.apiBaseInput) els.apiBaseInput.value = base;
+  }
+
+  /* ---------------- api calls ---------------- */
+
+  function apiFetch(path, options) {
+    options = options || {};
+    var timeoutMs = (window.APP_CONFIG && window.APP_CONFIG.requestTimeoutMs) || 45000;
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller
+      ? window.setTimeout(function () { controller.abort(); }, timeoutMs)
+      : null;
+
+    var init = {
+      method: options.method || "GET",
+      headers: { Accept: "application/json" }
+    };
+    if (options.body !== undefined) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(options.body);
+    }
+    if (controller) init.signal = controller.signal;
+
+    return fetch(apiUrl(path), init).then(function (response) {
+      if (timer) window.clearTimeout(timer);
+      return response.text().then(function (text) {
+        var data = null;
+        if (text) {
+          try { data = JSON.parse(text); } catch (err) { data = null; }
+        }
+        if (!response.ok) {
+          var message =
+            (data && (data.error || data.message || data.detail)) ||
+            ("Request failed (" + response.status + ").");
+          var error = new Error(typeof message === "string" ? message : "Request failed (" + response.status + ").");
+          error.status = response.status;
+          throw error;
+        }
+        return data || {};
+      });
+    }).catch(function (err) {
+      if (timer) window.clearTimeout(timer);
+      if (err && err.name === "AbortError") {
+        throw new Error("The server took too long to respond. Please try again.");
+      }
+      if (err instanceof TypeError) {
+        throw new Error("Could not reach the API at " + getApiBase() + ". Check that the backend is running, or update the API base in Settings.");
+      }
+      throw err;
+    });
+  }
+
+  /* ---------------- platform detection ---------------- */
+
+  function detectPlatform(rawUrl) {
+    var value = String(rawUrl || "").trim();
+    if (!value) return null;
+    var parsed;
+    try {
+      parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : "https://" + value);
+    } catch (err) {
+      return null;
+    }
+    var host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    for (var i = 0; i < PLATFORMS.length; i += 1) {
+      var platform = PLATFORMS[i];
+      for (var j = 0; j < platform.hosts.length; j += 1) {
+        var known = platform.hosts[j];
+        if (host === known || host.endsWith("." + known)) return platform;
+      }
+    }
+    if (/\.(mp4|webm|mov|mkv|mp3|m4a|wav)(\?|#|$)/i.test(parsed.pathname)) {
+      return PLATFORMS[PLATFORMS.length - 1];
+    }
+    return host.indexOf(".") !== -1 ? PLATFORMS[PLATFORMS.length - 1] : null;
+  }
+
+  function platformByName(name) {
+    if (!name) return null;
+    var needle = String(name).toLowerCase();
+    for (var i = 0; i < PLATFORMS.length; i += 1) {
+      if (PLATFORMS[i].id === needle || PLATFORMS[i].name.toLowerCase() === needle) return PLATFORMS[i];
+    }
+    return null;
+  }
+
+  function normalizeUrlInput(raw) {
+    var value = String(raw || "").trim();
+    if (!value) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = "https://" + value;
+    try {
+      var parsed = new URL(value);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (parsed.hostname.indexOf(".") === -1 && parsed.hostname !== "localhost") return "";
+      return parsed.href;
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function updatePlatformHint() {
+    var value = els.urlInput.value.trim();
+    els.clearUrlBtn.hidden = !value;
+    els.urlError.hidden = true;
+    els.urlField.classList.remove("is-invalid");
+
+    if (!value) {
+      els.platformIcon.innerHTML = ICONS.link;
+      els.platformIcon.classList.remove("has-platform");
+      els.platformHint.textContent = "Waiting for a link. Supported platforms are detected automatically.";
+      return;
+    }
+    var platform = detectPlatform(value);
+    if (platform && platform.id !== "generic") {
+      els.platformIcon.innerHTML = platform.icon;
+      els.platformIcon.classList.add("has-platform");
+      els.platformHint.innerHTML =
+        '<span class="detected">' + ICONS.check + escapeHtml(platform.name) + " link detected</span>" +
+        "<span>Hit Fetch info to preview it.</span>";
+    } else if (platform) {
+      els.platformIcon.innerHTML = platform.icon;
+      els.platformIcon.classList.add("has-platform");
+      els.platformHint.innerHTML =
+        '<span class="detected">' + ICONS.check + "Link recognised</span>" +
+        "<span>Hit Fetch info and the server will confirm support.</span>";
+    } else {
+      els.platformIcon.innerHTML = ICONS.link;
+      els.platformIcon.classList.remove("has-platform");
+      els.platformHint.textContent = "That does not look like a complete link yet. Paste the full URL.";
+    }
+  }
+
+  function showUrlError(message) {
+    els.urlError.textContent = message;
+    els.urlError.hidden = false;
+    els.urlField.classList.add("is-invalid");
+  }
+
+  /* ---------------- quality selection ---------------- */
+
+  function renderChips() {
+    els.videoChips.innerHTML = VIDEO_QUALITIES.map(function (q) {
+      var available = !state.availableHeights || state.availableHeights.indexOf(q.height) !== -1;
+      var selected = state.selected.format === "mp4" && state.selected.quality === String(q.height);
+      return '<button type="button" class="chip' + (selected ? " is-selected" : "") + '" role="radio" ' +
+        'aria-checked="' + (selected ? "true" : "false") + '" data-quality="' + q.height + '" data-format="mp4" ' +
+        (available ? "" : "disabled") + ' aria-label="' + q.height + 'p MP4' + (available ? "" : ", not available for this video") + '">' +
+        "<strong>" + q.height + "p</strong><small>" + (available ? q.tag : "Unavailable") + "</small></button>";
+    }).join("");
+
+    els.audioChips.innerHTML = AUDIO_QUALITIES.map(function (q) {
+      var selected = state.selected.format === "mp3" && state.selected.quality === "mp3-" + q.kbps;
+      return '<button type="button" class="chip' + (selected ? " is-selected" : "") + '" role="radio" ' +
+        'aria-checked="' + (selected ? "true" : "false") + '" data-quality="mp3-' + q.kbps + '" data-format="mp3" ' +
+        'aria-label="MP3 ' + q.kbps + ' kbps">' +
+        "<strong>" + q.kbps + " kbps</strong><small>" + q.tag + "</small></button>";
+    }).join("");
+
+    els.factSelected.textContent = state.selected.label;
+  }
+
+  function selectQuality(quality, format) {
+    var label = format === "mp3"
+      ? "MP3 " + quality.replace("mp3-", "") + " kbps"
+      : quality + "p MP4";
+    state.selected = { quality: quality, format: format, label: label };
+    renderChips();
+  }
+
+  function onChipClick(event) {
+    var chip = event.target.closest(".chip");
+    if (!chip || chip.disabled) return;
+    selectQuality(chip.getAttribute("data-quality"), chip.getAttribute("data-format"));
+  }
+  els.videoChips.addEventListener("click", onChipClick);
+  els.audioChips.addEventListener("click", onChipClick);
+
+  /* ---------------- fetch info ---------------- */
+
+  function setFetching(isFetching) {
+    els.fetchBtn.disabled = isFetching;
+    els.fetchBtn.classList.toggle("is-loading", isFetching);
+    els.fetchBtn.querySelector(".btn-label").textContent = isFetching ? "Fetching" : "Fetch info";
+    els.infoSkeleton.hidden = !isFetching;
+    if (isFetching) {
+      els.infoEmpty.hidden = true;
+      els.mediaPanel.hidden = true;
+    }
+  }
+
+  function extractHeights(formats) {
+    if (!Array.isArray(formats) || formats.length === 0) return null;
+    var heights = [];
+    formats.forEach(function (format) {
+      var height = null;
+      if (format && typeof format === "object") {
+        height = Number(format.height || format.resolution || format.quality);
+        if (!isFinite(height) && typeof format.label === "string") {
+          var match = format.label.match(/(\d{3,4})\s*p/i);
+          if (match) height = Number(match[1]);
+        }
+      } else if (typeof format === "string" || typeof format === "number") {
+        var m = String(format).match(/(\d{3,4})/);
+        if (m) height = Number(m[1]);
+      }
+      if (isFinite(height) && height > 0 && heights.indexOf(height) === -1) heights.push(height);
+    });
+    return heights.length ? heights : null;
+  }
+
+  function showMedia(info, url) {
+    state.currentInfo = info;
+    state.currentUrl = url;
+    state.availableHeights = extractHeights(info.formats);
+
+    var detected = detectPlatform(url);
+    var platform = platformByName(info.platform) || detected;
+    var platformName = info.platform
+      ? String(info.platform)
+      : (platform ? platform.name : "Web link");
+
+    els.mediaPlatform.innerHTML =
+      (platform ? platform.icon : ICONS.link) + "<span>" + escapeHtml(platformName) + "</span>";
+    els.mediaTitle.textContent = info.title || "Untitled media";
+    els.mediaUrl.textContent = url;
+    els.mediaUrl.title = url;
+
+    var thumb = safeMediaUrl(info.thumbnail);
+    if (thumb) {
+      els.mediaThumb.src = thumb;
+      els.mediaThumb.alt = "Thumbnail for " + (info.title || "this media");
+      els.mediaThumb.hidden = false;
+      els.thumbFallback.hidden = true;
+    } else {
+      els.mediaThumb.removeAttribute("src");
+      els.mediaThumb.hidden = true;
+      els.thumbFallback.hidden = false;
+    }
+
+    var duration = formatDuration(info.duration);
+    els.mediaDuration.textContent = duration;
+    els.mediaDuration.hidden = !duration;
+    els.factDuration.textContent = duration || "Unknown";
+    els.factFormats.textContent = state.availableHeights
+      ? state.availableHeights.slice().sort(function (a, b) { return a - b; }).map(function (h) { return h + "p"; }).join(", ")
+      : "All qualities";
+    els.qualityNote.textContent = state.availableHeights
+      ? "Greyed-out qualities are not offered by this source."
+      : "Higher quality means a larger file.";
+
+    // Default to 720p when available, otherwise the best quality up to 720p,
+    // otherwise the highest available. Keep an MP3 choice if already picked.
+    if (state.selected.format !== "mp3") {
+      var heights = VIDEO_QUALITIES.map(function (q) { return q.height; })
+        .filter(function (h) { return !state.availableHeights || state.availableHeights.indexOf(h) !== -1; });
+      var preferred = heights.indexOf(720) !== -1
+        ? 720
+        : (heights.filter(function (h) { return h < 720; }).pop() || heights[heights.length - 1] || 720);
+      state.selected = { quality: String(preferred), format: "mp4", label: preferred + "p MP4" };
+    }
+
+    renderChips();
+    els.infoEmpty.hidden = true;
+    els.mediaPanel.hidden = false;
+  }
+
+  function fetchInfo(url) {
+    setFetching(true);
+    return apiFetch("/info", { method: "POST", body: { url: url } })
+      .then(function (info) {
+        setFetching(false);
+        showMedia(info || {}, url);
+        toast("Media found. Pick a quality and add it to the queue.", "success");
+      })
+      .catch(function (err) {
+        setFetching(false);
+        els.infoEmpty.hidden = false;
+        showUrlError(err.message || "Could not fetch that link.");
+        toast(err.message || "Could not fetch that link.", "error");
+      });
+  }
+
+  els.fetchForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = normalizeUrlInput(els.urlInput.value);
+    if (!url) {
+      showUrlError("Paste a valid video link first, for example https://example.com/watch?v=123");
+      els.urlInput.focus();
+      return;
+    }
+    els.urlInput.value = url;
+    updatePlatformHint();
+    fetchInfo(url);
+  });
+
+  els.urlInput.addEventListener("input", updatePlatformHint);
+  els.clearUrlBtn.addEventListener("click", function () {
+    els.urlInput.value = "";
+    updatePlatformHint();
+    els.urlInput.focus();
+  });
+
+  els.pasteBtn.addEventListener("click", function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      toast("Clipboard access is not available here. Long-press or right-click the box to paste.", "info");
+      els.urlInput.focus();
+      return;
+    }
+    navigator.clipboard.readText().then(function (text) {
+      if (!text || !text.trim()) {
+        toast("Your clipboard is empty. Copy a video link first.", "info");
+        return;
+      }
+      els.urlInput.value = text.trim();
+      updatePlatformHint();
+      var url = normalizeUrlInput(els.urlInput.value);
+      if (url) {
+        els.urlInput.value = url;
+        updatePlatformHint();
+        fetchInfo(url);
+      } else {
+        showUrlError("The pasted text is not a valid link.");
+      }
+    }).catch(function () {
+      toast("Clipboard permission was denied. Paste the link manually instead.", "info");
+      els.urlInput.focus();
+    });
+  });
+
+  els.fetchAnotherBtn.addEventListener("click", function () {
+    els.urlInput.value = "";
+    state.currentInfo = null;
+    state.currentUrl = "";
+    els.mediaPanel.hidden = true;
+    els.infoEmpty.hidden = false;
+    updatePlatformHint();
+    els.urlInput.focus();
+    document.getElementById("downloader").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  els.mediaThumb.addEventListener("error", function () {
+    els.mediaThumb.hidden = true;
+    els.thumbFallback.hidden = false;
+  });
+
+  /* ---------------- history ---------------- */
+
+  function persistHistory() {
+    state.history = state.history.slice(0, HISTORY_LIMIT);
+    saveJson(LS_HISTORY, state.history);
+  }
+
+  function upsertHistory(entry) {
+    var index = state.history.findIndex(function (item) { return item.jobId && item.jobId === entry.jobId; });
+    if (index !== -1) {
+      state.history[index] = Object.assign({}, state.history[index], entry);
+    } else {
+      state.history.unshift(entry);
+    }
+    persistHistory();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var items = Array.isArray(state.history) ? state.history : [];
+    els.historyEmpty.hidden = items.length > 0;
+    els.clearHistoryBtn.hidden = items.length === 0;
+    els.historyList.innerHTML = items.map(function (item, index) {
+      var thumb = safeMediaUrl(item.thumbnail);
+      var thumbHtml = thumb
+        ? '<img class="history-thumb" src="' + escapeHtml(thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<span class=&quot;history-thumb-fallback&quot;></span>\'">'
+        : '<span class="history-thumb-fallback">' + ICONS.play + "</span>";
+      var meta = [item.platform, item.qualityLabel, item.status ? (STATUS_LABELS[item.status] || item.status) : "", formatDateTime(item.at)]
+        .filter(Boolean).join("  ·  ");
+      return '<li class="history-item">' + thumbHtml +
+        '<div class="history-main"><p class="history-title" title="' + escapeHtml(item.title || item.url) + '">' +
+        escapeHtml(item.title || item.url) + '</p><p class="history-meta">' + escapeHtml(meta) + "</p></div>" +
+        '<div class="history-actions">' +
+        '<button type="button" class="btn btn-ghost btn-small" data-history-reuse="' + index + '">' + ICONS.reuse + "<span>Use link</span></button>" +
+        '<button type="button" class="icon-btn" data-history-remove="' + index + '" aria-label="Remove from history">' + ICONS.trash + "</button>" +
+        "</div></li>";
+    }).join("");
+  }
+
+  els.historyList.addEventListener("click", function (event) {
+    var reuse = event.target.closest("[data-history-reuse]");
+    var remove = event.target.closest("[data-history-remove]");
+    if (reuse) {
+      var item = state.history[Number(reuse.getAttribute("data-history-reuse"))];
+      if (!item) return;
+      els.urlInput.value = item.url;
+      updatePlatformHint();
+      document.getElementById("downloader").scrollIntoView({ behavior: "smooth", block: "start" });
+      var url = normalizeUrlInput(item.url);
+      if (url) fetchInfo(url);
+    }
+    if (remove) {
+      state.history.splice(Number(remove.getAttribute("data-history-remove")), 1);
+      persistHistory();
+      renderHistory();
+      toast("Removed from history.", "info");
+    }
+  });
+
+  els.clearHistoryBtn.addEventListener("click", function () {
+    state.history = [];
+    persistHistory();
+    renderHistory();
+    toast("History cleared from this browser.", "success");
+  });
+
+  /* ---------------- queue / jobs ---------------- */
+
+  function persistJobs() {
+    var saved = [];
+    state.jobs.forEach(function (entry) {
+      saved.push({
+        id: entry.job.id,
+        url: entry.meta.url,
+        title: entry.meta.title,
+        thumbnail: entry.meta.thumbnail,
+        platform: entry.meta.platform,
+        quality: entry.meta.quality,
+        format: entry.meta.format,
+        qualityLabel: entry.meta.qualityLabel
+      });
+    });
+    saveJson(LS_JOBS, saved.slice(0, HISTORY_LIMIT));
+  }
+
+  function refreshQueueChrome() {
+    var count = state.jobs.size;
+    els.queueEmpty.hidden = count > 0;
+    els.queueCount.textContent = count === 1 ? "1 job" : count + " jobs";
+    var active = 0;
+    state.jobs.forEach(function (entry) {
+      if (entry.job.status !== "done" && entry.job.status !== "error") active += 1;
+    });
+    els.navQueueBadge.hidden = active === 0;
+    els.navQueueBadge.textContent = String(active);
+  }
+
+  function jobCardHtml(entry) {
+    var job = entry.job;
+    var meta = entry.meta;
+    var thumb = safeMediaUrl(meta.thumbnail);
+    var thumbHtml = thumb
+      ? '<img class="job-thumb" data-role="thumb" src="' + escapeHtml(thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+      : '<span class="job-thumb-fallback">' + ICONS.play + "</span>";
+    return '<div class="job-top">' + thumbHtml +
+      '<div class="job-main">' +
+      '<h3 class="job-title">' + escapeHtml(meta.title || "Untitled media") + "</h3>" +
+      '<p class="job-meta"><span>' + escapeHtml(meta.platform || "Web link") + "</span>" +
+      "<span>" + escapeHtml(meta.qualityLabel) + "</span>" +
+      '<span class="mono" data-role="filename"></span>' +
+      '<span data-role="filesize"></span></p></div>' +
+      '<span class="status-pill" data-role="status"><span class="dot"></span><span data-role="status-label"></span></span>' +
+      "</div>" +
+      '<div class="progress-row">' +
+      '<div class="progress-track" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" data-role="progress-track">' +
+      '<div class="progress-fill" data-role="progress-fill"></div></div>' +
+      '<span class="progress-pct" data-role="progress-pct">0%</span></div>' +
+      '<p class="job-error-msg" data-role="error" hidden></p>' +
+      '<div class="job-actions" data-role="actions"></div>';
+  }
+
+  function createJobCard(entry) {
+    var card = document.createElement("li");
+    card.className = "job-card";
+    card.setAttribute("data-job-id", entry.job.id);
+    card.innerHTML = jobCardHtml(entry);
+    entry.card = card;
+
+    var thumbImg = card.querySelector('[data-role="thumb"]');
+    if (thumbImg) {
+      thumbImg.addEventListener("error", function () {
+        var fallback = document.createElement("span");
+        fallback.className = "job-thumb-fallback";
+        fallback.innerHTML = ICONS.play;
+        thumbImg.replaceWith(fallback);
+      });
+    }
+    els.jobList.prepend(card);
+    updateJobCard(entry);
+  }
+
+  function updateJobCard(entry) {
+    var job = entry.job;
+    var card = entry.card;
+    if (!card) return;
+    var status = STATUS_LABELS[job.status] ? job.status : "queued";
+    var progress = status === "done" ? 100 : clampProgress(job.progress);
+
+    card.classList.toggle("is-done", status === "done");
+    card.classList.toggle("is-error", status === "error");
+
+    var pill = card.querySelector('[data-role="status"]');
+    pill.className = "status-pill status-" + status;
+    card.querySelector('[data-role="status-label"]').textContent = STATUS_LABELS[status];
+
+    card.querySelector('[data-role="progress-fill"]').style.width = progress + "%";
+    card.querySelector('[data-role="progress-pct"]').textContent = progress + "%";
+    card.querySelector('[data-role="progress-track"]').setAttribute("aria-valuenow", String(progress));
+
+    card.querySelector('[data-role="filename"]').textContent = job.filename || "";
+    var size = formatBytes(job.filesize);
+    card.querySelector('[data-role="filesize"]').textContent = size ? size : "";
+
+    var errorNode = card.querySelector('[data-role="error"]');
+    if (status === "error") {
+      errorNode.textContent = job.error || "This download failed on the server. You can retry it below.";
+      errorNode.hidden = false;
+    } else {
+      errorNode.hidden = true;
+    }
+
+    var actions = card.querySelector('[data-role="actions"]');
+    var html = "";
+    if (status === "done") {
+      html += '<a class="btn btn-primary btn-download" href="' + escapeHtml(apiUrl("/jobs/" + encodeURIComponent(job.id) + "/file")) + '"' +
+        (job.filename ? ' download="' + escapeHtml(job.filename) + '"' : " download") + ' rel="noopener">' +
+        ICONS.download + "<span>Download file</span></a>";
+    }
+    if (status === "error") {
+      html += '<button type="button" class="btn btn-ghost" data-action="retry">' + ICONS.retry + "<span>Retry</span></button>";
+    }
+    html += '<button type="button" class="btn btn-danger-ghost" data-action="delete">' + ICONS.trash +
+      "<span>" + (status === "done" || status === "error" ? "Remove" : "Cancel &amp; remove") + "</span></button>";
+    actions.innerHTML = html;
+
+    var deleteBtn = actions.querySelector('[data-action="delete"]');
+    deleteBtn.addEventListener("click", function () { deleteJob(entry, deleteBtn); });
+    var retryBtn = actions.querySelector('[data-action="retry"]');
+    if (retryBtn) retryBtn.addEventListener("click", function () { retryJob(entry, retryBtn); });
+
+    refreshQueueChrome();
+  }
+
+  function stopPolling(entry) {
+    if (entry.timer) {
+      window.clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+  }
+
+  function pollJob(entry) {
+    stopPolling(entry);
+    var interval = (window.APP_CONFIG && window.APP_CONFIG.pollIntervalMs) || 1500;
+    entry.timer = window.setTimeout(function () {
+      apiFetch("/jobs/" + encodeURIComponent(entry.job.id))
+        .then(function (job) {
+          entry.pollFailures = 0;
+          entry.job = Object.assign({}, entry.job, job || {});
+          updateJobCard(entry);
+          if (entry.job.status === "done") {
+            upsertHistory({ jobId: entry.job.id, status: "done" });
+            persistJobs();
+            toast("Download ready: " + (entry.meta.title || "your file"), "success");
+          } else if (entry.job.status === "error") {
+            upsertHistory({ jobId: entry.job.id, status: "error" });
+            persistJobs();
+            toast("A download failed. Check the queue for details.", "error");
+          } else {
+            pollJob(entry);
+          }
+        })
+        .catch(function (err) {
+          entry.pollFailures = (entry.pollFailures || 0) + 1;
+          if (err.status === 404) {
+            entry.job = Object.assign({}, entry.job, {
+              status: "error",
+              error: "This job no longer exists on the server. It may have expired or been removed."
+            });
+            updateJobCard(entry);
+            upsertHistory({ jobId: entry.job.id, status: "error" });
+            persistJobs();
+            return;
+          }
+          if (entry.pollFailures >= 8) {
+            entry.job = Object.assign({}, entry.job, {
+              status: "error",
+              error: "Lost contact with the server while tracking this job. " + (err.message || "")
+            });
+            updateJobCard(entry);
+            persistJobs();
+            return;
+          }
+          pollJob(entry);
+        });
+    }, interval);
+  }
+
+  function registerJob(job, meta) {
+    var entry = {
+      job: Object.assign({ status: "queued", progress: 0 }, job),
+      meta: meta,
+      card: null,
+      timer: null,
+      pollFailures: 0
+    };
+    state.jobs.set(String(entry.job.id), entry);
+    createJobCard(entry);
+    persistJobs();
+    refreshQueueChrome();
+    if (entry.job.status !== "done" && entry.job.status !== "error") pollJob(entry);
+    return entry;
+  }
+
+  function removeJobLocally(entry) {
+    stopPolling(entry);
+    state.jobs.delete(String(entry.job.id));
+    if (entry.card) entry.card.remove();
+    persistJobs();
+    refreshQueueChrome();
+  }
+
+  function deleteJob(entry, button) {
+    button.disabled = true;
+    apiFetch("/jobs/" + encodeURIComponent(entry.job.id), { method: "DELETE" })
+      .then(function () {
+        removeJobLocally(entry);
+        toast("Job removed from the queue.", "info");
+      })
+      .catch(function (err) {
+        if (err.status === 404) {
+          removeJobLocally(entry);
+          toast("Job removed from the queue.", "info");
+          return;
+        }
+        button.disabled = false;
+        toast(err.message || "Could not delete that job.", "error");
+      });
+  }
+
+  function createJob(meta) {
+    return apiFetch("/jobs", {
+      method: "POST",
+      body: { url: meta.url, quality: meta.quality, format: meta.format }
+    }).then(function (job) {
+      if (!job || job.id == null) throw new Error("The server did not return a job id.");
+      var entry = registerJob(job, meta);
+      upsertHistory({
+        jobId: String(job.id),
+        url: meta.url,
+        title: meta.title,
+        thumbnail: meta.thumbnail,
+        platform: meta.platform,
+        qualityLabel: meta.qualityLabel,
+        status: entry.job.status,
+        at: Date.now()
+      });
+      return entry;
+    });
+  }
+
+  function retryJob(entry, button) {
+    button.disabled = true;
+    var meta = entry.meta;
+    removeJobLocally(entry);
+    createJob(meta)
+      .then(function () { toast("Added back to the queue.", "success"); })
+      .catch(function (err) { toast(err.message || "Could not retry that download.", "error"); });
+  }
+
+  els.addQueueBtn.addEventListener("click", function () {
+    if (!state.currentUrl || !state.currentInfo) {
+      toast("Fetch a link first, then add it to the queue.", "info");
+      return;
+    }
+    var info = state.currentInfo;
+    var detected = detectPlatform(state.currentUrl);
+    var meta = {
+      url: state.currentUrl,
+      title: info.title || "Untitled media",
+      thumbnail: safeMediaUrl(info.thumbnail),
+      platform: info.platform ? String(info.platform) : (detected ? detected.name : "Web link"),
+      quality: state.selected.quality,
+      format: state.selected.format,
+      qualityLabel: state.selected.label
+    };
+
+    els.addQueueBtn.disabled = true;
+    els.addQueueBtn.classList.add("is-loading");
+    createJob(meta)
+      .then(function () {
+        toast("Added to queue at " + meta.qualityLabel + ".", "success");
+        document.getElementById("queue-section").scrollIntoView({ behavior: "smooth", block: "start" });
+      })
+      .catch(function (err) {
+        toast(err.message || "Could not add that download to the queue.", "error");
+      })
+      .then(function () {
+        els.addQueueBtn.disabled = false;
+        els.addQueueBtn.classList.remove("is-loading");
+      });
+  });
+
+  function restoreJobs() {
+    var saved = loadJson(LS_JOBS, []);
+    if (!Array.isArray(saved)) return;
+    // Oldest first so prepend() leaves the newest card on top.
+    saved.slice().reverse().forEach(function (item) {
+      if (!item || item.id == null || !item.url) return;
+      registerJob(
+        { id: item.id, status: "queued", progress: 0 },
+        {
+          url: item.url,
+          title: item.title || "Untitled media",
+          thumbnail: item.thumbnail || "",
+          platform: item.platform || "Web link",
+          quality: item.quality || "720",
+          format: item.format || "mp4",
+          qualityLabel: item.qualityLabel || "720p MP4"
+        }
+      );
+    });
+  }
+
+  /* ---------------- settings ---------------- */
+
+  els.settingsToggle.addEventListener("click", function () {
+    var open = els.settingsPanel.hidden;
+    els.settingsPanel.hidden = !open;
+    els.settingsToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      refreshSettingsUi();
+      els.apiBaseInput.focus();
+      els.apiBaseInput.select();
+    }
+  });
+
+  els.settingsForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var base = normalizeApiBase(els.apiBaseInput.value);
+    try { window.localStorage.setItem(LS_API_BASE, base); } catch (err) { /* ignore */ }
+    refreshSettingsUi();
+    toast("API base saved: " + base, "success");
+  });
+
+  els.apiBaseReset.addEventListener("click", function () {
+    try { window.localStorage.removeItem(LS_API_BASE); } catch (err) { /* ignore */ }
+    refreshSettingsUi();
+    toast("API base reset to " + getApiBase() + ".", "info");
+  });
+
+  /* ---------------- platform grid ---------------- */
+
+  function renderPlatformGrid() {
+    els.platformGrid.innerHTML = PLATFORMS.map(function (platform) {
+      return '<li class="platform-card">' +
+        '<span class="platform-logo" style="background:' + platform.color + '">' + platform.icon + "</span>" +
+        "<span><strong>" + escapeHtml(platform.name) + "</strong><small>" + escapeHtml(platform.tagline) + "</small></span></li>";
+    }).join("");
+  }
+
+  /* ---------------- init ---------------- */
+
+  if (!Array.isArray(state.history)) state.history = [];
+  renderPlatformGrid();
+  renderChips();
+  renderHistory();
+  refreshSettingsUi();
+  updatePlatformHint();
+  restoreJobs();
+  refreshQueueChrome();
+})();
