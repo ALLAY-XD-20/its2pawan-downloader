@@ -111,7 +111,7 @@
   <main class="wrap" id="main">
     <p class="eyebrow">Developer reference</p>
     <h1>Its2Pawan Downloader API</h1>
-    <p class="lede">Two ways to run this service, documented separately because they are not the same thing. The <strong>Docker backend</strong> is the full API: media info, a real download queue, live progress, merging and MP3 conversion. The <strong>Vercel lite mode</strong> is three serverless functions (health, info, and a direct-format redirect) with hard platform limits and no queue. Read the limits section before integrating either one.</p>
+    <p class="lede">The live site runs the <strong>full API</strong>: this Vercel frontend proxies same-origin <code>/api</code> server-side to the VPS backend (fixed IP, no domain needed), so media info, the download queue, live progress, merging and MP3 conversion all work here. Downloaded files <strong>auto-delete after 48 hours</strong>. The old Vercel lite serverless mode is documented below for reference. Read the limits section before integrating.</p>
 
     <ul class="toc" aria-label="On this page">
       <li><a href="#deployments">Deployments</a></li>
@@ -142,20 +142,20 @@
         </div>
         <div class="card">
           <p><span class="tag">Lite</span></p>
-          <h3>Vercel serverless</h3>
-          <p>The static frontend is served from Vercel, and Python serverless functions provide a lite API on the same origin.</p>
+          <h3>Vercel site + VPS proxy (live)</h3>
+          <p>The static frontend is served from Vercel, and <code>/api/*</code> is proxied server-side to the VPS backend by fixed IP. No domain is required; the browser only talks HTTPS to this origin.</p>
           <ul>
             <li>Base URL: the site origin itself</li>
-            <li><code>GET /api/health</code> — lite-mode health (<code>"mode": "vercel-lite"</code>)</li>
+            <li><code>GET /api/health</code> — full-mode health (<code>"mode": "vps-full"</code>, <code>"worker_available": true</code>)</li>
             <li><code>POST /api/info</code> — metadata only, same request shape as Docker</li>
-            <li><code>GET /api/download?url=...&amp;quality=...</code> — 302 redirect to a direct format URL</li>
+            <li><code>POST /api/jobs</code>, <code>GET /api/jobs/{id}</code>, <code>GET /api/jobs/{id}/file</code> — queue flow, proxied</li>
             <li>This docs page: <code>GET /api/docs</code></li>
           </ul>
-          <p class="muted">The jobs endpoints do not exist on Vercel. Calling <code>/api/jobs</code> on the Vercel origin returns 404 unless you separately route it to a Docker backend.</p>
+          <p class="muted">Proxy limits, honestly: file downloads pass through Vercel and count against its data-transfer quota, and the backend must send the first byte within about 120 seconds of a proxied request. There is no 4.5 MB serverless response limit on this route. Downloaded files auto-delete from the server after 48 hours.</p>
         </div>
       </div>
       <div class="note">
-        <p><strong>Which one should you integrate?</strong> If you need queueing, progress polling, 1080p merged video+audio, or guaranteed MP3 at a chosen bitrate, use the Docker backend. Use the Vercel lite endpoint only for simple, small, single-file downloads where its limits are acceptable.</p>
+        <p><strong>Which one should you integrate?</strong> Use this origin's <code>/api</code> (full queue API via the VPS proxy) or run your own Docker/VPS backend. A domain with HTTPS in front of the backend is optional, not required.</p>
       </div>
     </section>
 
@@ -388,7 +388,7 @@ curl -X POST http://localhost:8000/api/jobs \
 
     <section id="vercel-lite" aria-labelledby="vercel-lite-title">
       <h2 id="vercel-lite-title">Vercel lite endpoints</h2>
-      <p class="muted">On the Vercel deployment, three Python serverless functions run on the same origin as the frontend. There is no job, no queue and no progress: each request does its work inside one serverless invocation (extraction is guarded at 25 seconds). Lite errors are always clean JSON — <code>{"error": "...", "detail": "...", "code": "..."}</code> — never a raw 502 page.</p>
+      <p class="muted">Reference only: the lite functions now live in <code>lite-api/</code> in the repo and are not deployed, because the live <code>/api</code> proxies to the VPS backend. Previously, three Python serverless functions ran on the same origin as the frontend. There is no job, no queue and no progress: each request does its work inside one serverless invocation (extraction is guarded at 25 seconds). Lite errors are always clean JSON — <code>{"error": "...", "detail": "...", "code": "..."}</code> — never a raw 502 page.</p>
 
       <article class="endpoint" id="ep-lite-health">
         <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/health</span><span class="tag">Vercel lite</span></div>
@@ -482,7 +482,7 @@ curl -G -L -OJ "https://YOUR-DEPLOYMENT.vercel.app/api/download" \
         <li>If that is ever done, the token must be a <strong>fine-grained personal access token scoped to this single repository only, with Actions write permission and nothing else</strong>, so a leak cannot touch other repositories or account settings.</li>
         <li>A public download button that dispatches workflows is an abuse risk: anyone could burn the repository's <strong>GitHub Actions minutes</strong>, queue unlimited runs, and use the runner as a free downloader. It would need authentication, strict per-user rate limiting, input validation and a minutes budget before it could be exposed safely.</li>
       </ul>
-      <p class="muted">Until those protections exist, the honest state is: the workflows are manual, maintainer-only tools, and this site runs in Vercel lite mode (or against a Docker backend) as documented above. Only download content you own or have the right to download — see <a href="#legal">Legal</a>.</p>
+      <p class="muted">Until those protections exist, the honest state is: the workflows are manual, maintainer-only tools, and this site runs the full API through the Vercel-to-VPS IP proxy as documented above. Only download content you own or have the right to download — see <a href="#legal">Legal</a>.</p>
     </section>
 
     <section id="errors" aria-labelledby="errors-title">
