@@ -36,6 +36,10 @@ Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
   ffmpeg merge, true MP3). The page works against either.
 - **API docs page** at [`/api/docs`](#api-documentation) on the deployed site,
   documenting every endpoint, parameter and error shape.
+- **Manual GitHub Actions workflows** (`youtube-test` and `download`) for
+  maintainer-run testing and one-off downloads of your own content — manual
+  only, not triggered by the website. See
+  [GitHub Actions workflows](#github-actions-workflows-manual-only).
 - **Preview before download** — title, uploader, thumbnail, duration and the
   real format list from the source (`POST /api/info`).
 - **Quality choice** — `best`, `1080p`, `720p`, `480p`, `360p`, or a specific
@@ -496,6 +500,71 @@ download of your own content.
 - [ ] `.env` and any cookies file are **not** committed to git
 - [ ] You have read [Legal and copyright](#legal-and-copyright) and your use
       case is lawful where you operate it
+
+## GitHub Actions workflows (manual only)
+
+Two manually triggered (`workflow_dispatch`) workflows exist for testing and
+one-off downloads of **your own or licensed content**. Neither runs on a
+schedule, on push, or from the website — both are started by hand from the
+repository's **Actions** tab (select the workflow, then **Run workflow**).
+You need write access to the repository to run them. Neither workflow uses
+cookies, a logged-in account, or a PO token, and neither bypasses login
+walls, bot-checks or DRM: if the platform blocks the GitHub-hosted runner's
+IP or demands sign-in, the run fails with that error instead of working
+around it.
+
+### `youtube-test` workflow
+
+A diagnostic run, started manually from the Actions tab. It checks whether
+yt-dlp extraction for a YouTube link works from a GitHub-hosted runner at
+all — that the runner's IP is not bot-checked, that formats are listed, and
+that the extraction path used by the downloader behaves there. Use it to
+tell "the link or platform is the problem" apart from "this server's IP is
+blocked" before blaming the frontend, the Vercel lite functions or the
+Docker backend. It is a test, not a download service: it does not publish
+files for visitors and it is not wired into the site.
+
+### `download` workflow
+
+A manual one-off download, started from the Actions tab with two inputs:
+
+- `url` — the link to content you own or are licensed to download.
+- `quality` — the quality to fetch (`144`, `240`, `360`, `480`, `720`, `1080`, or `mp3`).
+
+The workflow downloads and processes the file on the GitHub-hosted runner
+(yt-dlp, with ffmpeg merging/conversion where the quality needs it) and
+uploads the finished file as a workflow **artifact with 1-day retention**.
+After that day the artifact is deleted by GitHub and the workflow must be
+run again to recreate it.
+
+Artifact downloads require GitHub sign-in, but this repository is public,
+so any signed-in GitHub user can download an artifact while it exists.
+Only run the workflow for content you own or are licensed to use.
+
+### Why the website does not trigger these workflows
+
+Site-triggered downloads are **not enabled**. The website does not call the
+GitHub API, does not dispatch either workflow, and no GitHub token is
+configured for it. That is deliberate, for now:
+
+- Triggering a workflow from the site would require a GitHub token stored
+  server-side in the **Vercel environment variables** — never in code, never
+  committed to this repository, and never shipped to the browser.
+- If that is ever done, the token must be a **fine-grained personal access
+  token scoped to this single repository only, with Actions write
+  permission and nothing else**, so a leak cannot touch other repositories
+  or account settings.
+- A public "download" button that dispatches workflows is an abuse magnet:
+  anyone could burn the repository's **GitHub Actions minutes**, queue
+  unlimited runs, and use the runner as a free downloader. It would need
+  authentication, strict per-user rate limiting, input validation and a
+  minutes budget before it could be exposed safely.
+
+Until those protections exist, the honest state is: workflows are manual,
+maintainer-only tools, and the public site runs in Vercel lite mode (or
+against a Docker backend you deploy) as documented above. Only download
+content you own or have the right to download — see
+[Legal and copyright](#legal-and-copyright).
 
 ## Security notes
 
