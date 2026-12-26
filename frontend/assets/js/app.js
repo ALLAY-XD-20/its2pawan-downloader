@@ -25,7 +25,7 @@
   var LS_JOBS = "its2pawan_downloader_jobs";
   var LS_API_BASE = "media_explorer_api_base";
   var LS_SERVER_MODE = "media_explorer_server_mode";
-  var BUILTIN_API_BASE = "/api";       // Full VPS (Vercel -> VPS proxy)
+  var BUILTIN_API_BASE = "/api";       // System Core (Vercel -> VPS proxy)
   var LITE_API_BASE = "/api/lite";     // Vercel serverless lite functions
   var SERVER_MODES = { full: BUILTIN_API_BASE, lite: LITE_API_BASE };
   var HISTORY_LIMIT = 30;
@@ -190,7 +190,7 @@
     selected: { quality: "720", format: "mp4", label: "720p MP4" },
     availableHeights: null, // null = unknown, all enabled
     jobs: new Map(),        // id -> entry
-    backend: { status: "checking", vercelLite: false, canDownload: false, checkedOnce: false },
+    backend: { status: "checking", vercelLite: false, canDownload: false, checkedOnce: false, healthSeq: 0 },
     history: loadJson(LS_HISTORY, [])
   };
 
@@ -343,7 +343,7 @@
   function isCustomApi() { return SERVER_MODE === "custom"; }
   function serverModeLabel() {
     return SERVER_MODE === "lite" ? "Lite"
-      : SERVER_MODE === "custom" ? "Custom" : "Full VPS";
+      : SERVER_MODE === "custom" ? "Custom" : "System Core";
   }
 
   function updateModeButtons() {
@@ -354,10 +354,10 @@
     if (els.serverModeHint) {
       els.serverModeHint.textContent =
         SERVER_MODE === "lite"
-          ? "Lite server: direct download only, queue/merge/MP3 conversion nahi. Kuch sites Lite IP ko block kar sakti hain — tab Full VPS try karo."
+          ? "Lite server: direct download only, queue/merge/MP3 conversion nahi. Kuch sites Lite IP ko block kar sakti hain — tab System Core try karo."
           : SERVER_MODE === "custom"
             ? "Custom server: apna API use ho raha hai (" + CUSTOM_API_BASE + "). Badalne ke liye gear settings kholo."
-            : "Full VPS server: queue, 1080p merge aur MP3 conversion. File 48 ghante baad auto delete.";
+            : "System Core server: queue, 1080p merge aur MP3 conversion. File 48 ghante baad auto delete.";
     }
   }
 
@@ -475,7 +475,7 @@
   }
 
   function serverModeLabelFor(mode) {
-    return mode === "lite" ? "Lite" : mode === "custom" ? "Custom" : "Full VPS";
+    return mode === "lite" ? "Lite" : mode === "custom" ? "Custom" : "System Core";
   }
 
   function onPersonalApiSave(event) {
@@ -506,7 +506,7 @@
   function onPersonalApiReset() {
     CUSTOM_API_BASE = "";
     try { window.localStorage.removeItem(LS_API_BASE); } catch (err) {}
-    applyServerMode("full", "Full VPS server par wapas aa gaye.");
+    applyServerMode("full", "System Core server par wapas aa gaye.");
   }
 
   function onPersonalMenuKeydown(event) {
@@ -567,19 +567,32 @@
     persistJobs();
   }
 
-  function checkBackendHealth() {
+  function checkBackendHealth(attempt) {
+    attempt = attempt || 0;
+    // Only the latest check may update the pill: a slow System Core
+    // response must never overwrite a Lite result (or vice versa),
+    // which left the pill stuck on "Server check ho raha hai...".
+    var seq = ++state.backend.healthSeq;
+    var modeAtStart = SERVER_MODE;
     var firstCheck = !state.backend.checkedOnce;
-    setBackendStatus("checking", state.backend.vercelLite, false);
+    if (attempt === 0) setBackendStatus("checking", state.backend.vercelLite, false);
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    // Lite is a cold-starting serverless function: give it a short
+    // timeout and one retry instead of hanging on "checking".
+    var timeoutMs = modeAtStart === "lite" ? 8000 : 15000;
     var timer = controller
-      ? window.setTimeout(function () { controller.abort(); }, 20000)
+      ? window.setTimeout(function () { controller.abort(); }, timeoutMs)
       : null;
     var init = { headers: { Accept: "application/json" }, cache: "no-store" };
     if (controller) init.signal = controller.signal;
 
+    function isStale() { return seq !== state.backend.healthSeq; }
+
+    // Timer stays armed until the body is parsed: clearing it when the
+    // headers arrive let a stalled body hang the check forever.
     return fetch(apiUrl("/health"), init).then(function (response) {
-      if (timer) window.clearTimeout(timer);
       return response.text().then(function (text) {
+        if (timer) window.clearTimeout(timer);
         var data = null;
         if (text) {
           try { data = JSON.parse(text); } catch (err) { data = null; }
@@ -591,8 +604,10 @@
         return data;
       });
     }).then(function (data) {
+      if (isStale()) return state.backend;
       var mode = typeof data.mode === "string" ? data.mode.toLowerCase() : "";
       var vercelLite =
+        modeAtStart === "lite" ||
         mode === "vercel-lite" || mode === "vercel_lite" || mode === "lite" ||
         data.vercel_lite === true || data.vercelLite === true;
       state.backend.checkedOnce = true;
@@ -608,6 +623,14 @@
       return state.backend;
     }).catch(function () {
       if (timer) window.clearTimeout(timer);
+      if (isStale()) return state.backend;
+      // One retry for a Lite cold start / transient abort before
+      // declaring offline; the pill stays on "checking" meanwhile.
+      if (modeAtStart === "lite" && attempt === 0) {
+        return new Promise(function (resolve) {
+          window.setTimeout(function () { resolve(checkBackendHealth(1)); }, 1200);
+        });
+      }
       state.backend.checkedOnce = true;
       markBackendOffline();
       if (firstCheck) settleRestoredJobs(OFFLINE_MSG);

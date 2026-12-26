@@ -389,10 +389,11 @@ backend answers health with `"mode": "vps-full"`,
 
 - **No domain needed.** A domain + nginx + HTTPS stays optional
   (section 2b) for a cleaner long-term setup.
-- **Server modes (frontend selector):** **Full VPS** (`/api`, queue +
-  merge + MP3 via the VPS), **Lite** (`/api/lite`, Vercel serverless
-  direct download, no queue/merge/conversion), **Custom** (your own API
-  base from the gear settings menu). Choice is saved in localStorage.
+- **Server modes (frontend selector):** **System Core** (`/api`, queue +
+  merge + MP3 via the VPS) and **Lite** (`/api/lite`, Vercel serverless
+  direct download, no queue/merge/conversion). Your own custom API base
+  is added from the top settings gear menu (no Custom selector button).
+  Choice is saved in localStorage.
 - **Blocked-IP proxy rotation (opt-in, OFF by default):** set
   `USE_PROXY_ROTATION=1` in the backend `.env` and restart. Only after a
   direct attempt is IP-blocked does the backend retry through public HTTP

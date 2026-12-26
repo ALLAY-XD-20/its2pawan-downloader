@@ -8,11 +8,14 @@ from http.server import BaseHTTPRequestHandler
 
 
 def health_payload() -> dict:
+    # Do not import yt_dlp here: it is heavy and made the Lite health
+    # check hang on cold starts ("Server check ho raha hai..." stuck).
+    # Presence + version from package metadata is enough for health.
     try:
-        import yt_dlp
+        from importlib import metadata, util
 
-        version = yt_dlp.version.__version__
-        available = True
+        available = util.find_spec("yt_dlp") is not None
+        version = metadata.version("yt-dlp") if available else None
     except Exception:  # pragma: no cover - import guard
         version, available = None, False
     return {

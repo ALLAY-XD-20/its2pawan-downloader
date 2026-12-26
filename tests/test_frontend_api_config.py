@@ -107,17 +107,39 @@ def test_docs_mention_personal_menu_and_backend_install():
 def test_asset_version_bumped():
     index = _read("index.html")
     versions = set(re.findall(r"\?v=([0-9-]+)", index))
-    assert versions == {"20261226-8"}
+    assert versions == {"20261226-9"}
 
 
-def test_server_mode_selector_full_lite_custom():
+def test_server_mode_selector_system_core_lite_only():
     index = _read("index.html")
-    for mode in ("full", "lite", "custom"):
+    for mode in ("full", "lite"):
         assert f'data-server-mode="{mode}"' in index
+    # No Custom selector button: custom API lives in the top settings gear.
+    assert 'data-server-mode="custom"' not in index
+    assert ">System Core</button>" in index
+    assert "Full VPS" not in index
     assert 'id="serverModeHint"' in index
     app = _read("assets", "js", "app.js")
     assert 'var LS_SERVER_MODE = "media_explorer_server_mode";' in app
     assert "applyServerMode" in app
     assert "onModeButtonClick" in app
-    # Custom without a saved API opens the gear menu instead of breaking.
-    assert 'mode === "custom" && !CUSTOM_API_BASE' in app
+    # Status pill reads "Download server online hai (System Core mode)".
+    assert '"System Core"' in app
+    assert "Full VPS" not in app
+    # Gear settings still activates the custom API internally.
+    assert 'applyServerMode("custom"' in app
+
+
+def test_lite_health_check_not_stuck_on_checking():
+    app = _read("assets", "js", "app.js")
+    # Lite health hits /api/lite/health (LITE_API_BASE + "/health").
+    assert 'var LITE_API_BASE = "/api/lite";' in app
+    # Short Lite timeout + one cold-start retry, timer armed until the
+    # body is parsed, and stale checks cannot overwrite the pill.
+    assert 'modeAtStart === "lite" ? 8000 : 15000' in app
+    assert "healthSeq" in app
+    assert "isStale()" in app
+    assert 'modeAtStart === "lite" && attempt === 0' in app
+    # Lite mode is trusted even if the payload mode field is missing,
+    # so worker_available=false does not mark Lite offline.
+    assert 'modeAtStart === "lite" ||' in app
