@@ -1,0 +1,5 @@
+# Test-only dependencies. Install together with the backend requirements:
+#   pip install -r backend/requirements.txt -r tests/requirements-test.txt
+# yt-dlp itself is mocked in conftest.py, so tests need no network.
+pytest>=8.0
+httpx>=0.27
