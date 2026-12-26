@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-API_DIR = PROJECT_ROOT / "api"
+API_DIR = PROJECT_ROOT / "lite-api"
 
 YT_URL = "https://www.youtube.com/watch?v=mock123"
 SECRET_STREAM = "https://rr1---sn-example.googlevideo.com/videoplayback?secret=SECRET"
@@ -35,7 +35,7 @@ SECRET_STREAM = "https://rr1---sn-example.googlevideo.com/videoplayback?secret=S
 def _load_api_module(name: str):
     path = API_DIR / f"{name}.py"
     if not path.is_file():
-        pytest.skip(f"api/{name}.py not present yet (Vercel lite functions)")
+        pytest.skip(f"lite-api/{name}.py not present yet (Vercel lite functions, reference only)")
     spec = importlib.util.spec_from_file_location(f"vercel_api_{name}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
