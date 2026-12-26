@@ -1,4 +1,4 @@
-# Its2Pawan Downloader
+# Media Explorer Downloader
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -8,7 +8,7 @@
 ![No Ads](https://img.shields.io/badge/Ads-none-success?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-pytest%20%2B%20mocked%20yt--dlp-blue?style=flat-square&logo=pytest&logoColor=white)
 
-A clean, **no-ads** media downloader for content **you own or have the right to
+**Media Explorer Downloader** is a clean, **no-ads** media downloader for content **you own or have the right to
 download** — your own uploads, Creative Commons / public-domain media, or media
 whose licence permits downloading. Paste a supported link, preview the title,
 thumbnail and available formats, pick a quality (up to the best the source
@@ -27,10 +27,13 @@ Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
 > Render, Railway or Fly.io. See
 > [Deployment: Vercel lite mode vs Docker full mode](#deployment-vercel-lite-mode-vs-docker-full-mode).
 
-> **Backend first:** the frontend always calls the built-in same-origin
-> `/api` — there is no in-page API settings panel and no per-user API URL
-> to set. Self-hosting? Install/run the backend first (on a VPS, or on
-> Windows for local use), then point the deployment's `/api` proxy at it.
+> **Backend first:** by default the frontend calls the built-in
+> same-origin `/api`, so normal users set nothing. Users running their
+> own backend can tap the small settings (gear) button and add their
+> own API base URL in the personal menu (saved only in their browser,
+> health-checked, Reset returns to built-in). Self-hosting? Install/run
+> the backend first (on a VPS, or on Windows for local use), then add
+> its API URL in that menu or point the deployment's `/api` proxy at it.
 > Brief install steps: the site's [`/api/docs`](#api-documentation) page
 > (`frontend/api-docs.html`).
 
@@ -41,6 +44,10 @@ Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
 - **Two run modes** — Vercel lite mode (serverless preview + direct download
   redirect, honest limits below) and Docker full mode (background queue,
   ffmpeg merge, true MP3). The page works against either.
+- **Optional personal API** — a small settings (gear) button opens a
+  personal menu where a user can add their own VPS/Windows backend API
+  URL (health-checked, browser-only storage, Reset to built-in). The
+  built-in `/api` stays the default for everyone else.
 - **API docs page** at [`/api/docs`](#api-documentation) on the deployed site,
   documenting every endpoint, parameter and error shape.
 - **Manual GitHub Actions workflows** (`youtube-test` and `download`) for
@@ -106,7 +113,7 @@ worker, queue or stored file.
 +----------+----------+   /api/jobs/{id}     +---------------+--------------+
            |              /api/jobs/{id}/file                |
            |                                                 | built-in "/api"
-           |            same-origin /api (proxied to backend) | (no settings panel)  
+           |            same-origin /api (proxied to backend) | (gear = own API)     
            v                                                 v
 +--------------------------------------------------------------------------+
 |  Backend (Docker)  ->  VPS / Render / Railway / Fly.io                   |
@@ -181,7 +188,8 @@ python3 -m http.server 5500 --directory frontend
 # open http://localhost:5500
 ```
 
-The page always calls the built-in same-origin `/api`, so for split local
+The page calls the built-in same-origin `/api` by default (or a user's
+own API added from the gear button), so for split local
 dev serve the frontend behind a proxy that forwards `/api` to the backend
 on `http://localhost:8000` (or run the backend first on your VPS/Windows
 machine and use the deployed site, whose `/api` proxy points at it — see
@@ -221,10 +229,12 @@ Copy `.env.example` to `.env` for Docker/local runs. Never commit a real
 
 Frontend runtime config lives in `frontend/assets/js/config.js`
 (`pollIntervalMs`, `requestTimeoutMs`); `frontend/config.example.js`
-documents the same shape. The API base is not configurable per user: the
-page always uses the built-in same-origin `/api` (no settings panel, no
-browser-stored override) — operators route `/api` to the backend at deploy
-time (see the `vercel.json` rewrite).
+documents the same shape. The API base defaults to the built-in
+same-origin `/api`; a user with their own backend can override it from
+the small settings (gear) button's personal menu (browser localStorage
+only, health-checked before saving, Reset restores built-in).
+Operators can still route `/api` to a backend at deploy time (see the
+`vercel.json` rewrite).
 
 ## API documentation
 
@@ -468,7 +478,7 @@ releases.
 1. Import the repo in Vercel (framework preset: Other / static). No build
    command is needed; the Python functions in `api/` are detected
    automatically.
-2. Nothing to configure in the page: it always calls the built-in
+2. Nothing to configure in the page: by default it calls the built-in
    same-origin `/api`, which the deployment routes to the backend/lite
    functions.
 3. Redeploy and verify `GET /api/health` returns `"mode": "vercel-lite"`,
@@ -605,7 +615,7 @@ the only public entry point and port 8000 stays closed to the internet.
 
 ```ini
 [Unit]
-Description=Its2Pawan Downloader backend (FastAPI + yt-dlp)
+Description=Media Explorer Downloader backend (FastAPI + yt-dlp)
 After=network-online.target
 Wants=network-online.target
 
@@ -696,8 +706,9 @@ unlike Vercel lite mode):
 Interactive API docs (Swagger) are at `https://api.your-domain.com/api/docs`.
 
 **9. Point the deployment's `/api` at the VPS** — see the next section.
-The page itself needs no setup (built-in `/api` only, no settings panel):
-update the `/api/:path*` rewrite destination in `vercel.json` to your
+The page itself needs no setup (built-in `/api` by default; the gear
+button's personal menu is only for users adding their own API): update
+the `/api/:path*` rewrite destination in `vercel.json` to your
 backend, push, then sync the ALLAY-XD-20 fork Vercel deploys from and let
 it redeploy. Hard-refresh the site afterwards.
 
@@ -720,8 +731,9 @@ login to work around it.
 ### 3. Point the deployment's `/api` at the Docker/VPS backend
 
 Install/run the backend first (VPS, or Windows for local use — brief steps
-on the [`/api/docs`](#api-documentation) page). The frontend always calls
-the built-in same-origin `/api` and has no settings panel, so routing is an
+on the [`/api/docs`](#api-documentation) page). The frontend calls the
+built-in same-origin `/api` by default (a user may add their own API
+from the gear button's personal menu), so site-wide routing is an
 operator/deploy-time job: set the `/api/:path*` rewrite destination in
 `vercel.json` to your backend (the live site proxies to the VPS this way),
 keeping the `/api/docs` rewrite first so the docs page stays available.
@@ -856,9 +868,9 @@ redirect-target guard, rate limiter) against mocked data, including the
 bot-check error mapping and the no-stream-URL-leak rule for info payloads.
 No test performs a real extraction or download.
 
-`tests/test_frontend_api_config.py` locks in the frontend contract: no API
-settings panel / per-user API-base override, and the built-in same-origin
-`/api` base is what the page uses.
+`tests/test_frontend_api_config.py` locks in the frontend contract: the
+built-in same-origin `/api` is the default, and the only override is the
+user's own API base saved from the gear button's personal menu.
 
 `tests/test_backend_single.py` covers the single-file VPS `backend.py` the
 same way: health (`worker_available: true`), Swagger at `/api/docs`, mocked
