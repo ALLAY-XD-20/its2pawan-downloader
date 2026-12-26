@@ -883,3 +883,41 @@ a:hover { color: var(--body); }
 .sk-line-wide { width: 82%; } .sk-line-medium { width: 56%; } .sk-line-short { width: 38%; }
 .api-docs-link { white-space: nowrap; }
 .platform-logo { background: #101010; color: #ffffff; border: 1px solid var(--border); }
+
+/* ---------- personal settings menu ---------- */
+.settings-btn { margin-inline-start: auto; border-color: var(--border); }
+@media (min-width: 860px) { .settings-btn { margin-inline-start: 0; } }
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 150;
+  background: rgba(0, 0, 0, 0.72);
+  display: grid; place-items: end center;
+  padding: 16px;
+}
+.modal-card {
+  width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--radius); padding: 22px;
+}
+@media (min-width: 700px) { .modal-backdrop { place-items: center; } }
+.modal-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.modal-head > div { flex: 1; min-width: 0; }
+.modal-head h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.25rem; }
+.modal-head p { margin: 0; font-size: 0.93rem; }
+.modal-label { display: block; color: var(--text); font-weight: 700; font-size: 0.92rem; margin-bottom: 8px; }
+.modal-input {
+  width: 100%; min-height: 52px; padding: 13px 15px;
+  background: var(--bg-2); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: 0.92rem;
+}
+.modal-input::placeholder { color: var(--meta); }
+.modal-input:focus { outline: 2px solid #ffffff; outline-offset: 2px; }
+.modal-current {
+  margin: 14px 0 0; padding: 12px 14px; font-size: 0.9rem; overflow-wrap: anywhere;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.modal-actions .btn { flex: 1 1 180px; }
+.modal-actions .btn .spinner { display: none; }
+.modal-actions .btn.is-loading .spinner { display: block; }
+body.modal-open { overflow: hidden; }
