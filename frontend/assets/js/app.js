@@ -372,7 +372,7 @@
     setBackendStatus("checking", state.backend.vercelLite, false);
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = controller
-      ? window.setTimeout(function () { controller.abort(); }, 8000)
+      ? window.setTimeout(function () { controller.abort(); }, 20000)
       : null;
     var init = { headers: { Accept: "application/json" }, cache: "no-store" };
     if (controller) init.signal = controller.signal;
