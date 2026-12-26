@@ -1,5 +1,5 @@
 /**
- * Its2Pawan Downloader — frontend runtime config (EXAMPLE / reference)
+ * Media Explorer Downloader — frontend runtime config (EXAMPLE / reference)
  *
  * The live config the page actually loads is assets/js/config.js
  * (see the <script src="assets/js/config.js"> tag in index.html).
