@@ -35,7 +35,7 @@
 * { box-sizing: border-box; }
 
 /* Hidden state must always win over display rules below
-   (settings panel, skeleton, media panel, badges, errors...). */
+   (skeleton, media panel, badges, errors...). */
 [hidden] { display: none !important; }
 
 html {
@@ -146,10 +146,8 @@ a:hover { color: var(--body); }
   min-width: 22px; height: 22px; padding-inline: 6px; border-radius: 999px;
   display: inline-grid; place-items: center;
 }
-#settingsToggle { margin-left: auto; }
 @media (min-width: 860px) {
   .main-nav { display: flex; }
-  #settingsToggle { margin-left: 0; }
 }
 
 /* ---------- buttons ---------- */
@@ -199,42 +197,14 @@ a:hover { color: var(--body); }
 .icon-btn svg { width: 18px; height: 18px; }
 .icon-btn:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
 
-/* ---------- settings ---------- */
-.settings-panel {
-  margin-bottom: 16px; padding: 20px;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius);
-  display: grid; gap: 16px;
-  animation: rise 0.4s var(--ease);
-}
-.settings-copy { min-width: 0; }
-.settings-panel h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.1rem; }
-.settings-panel p { margin: 0; color: var(--body); font-size: 0.93rem; }
-.settings-panel code, .field-hint code {
+/* ---------- field hint ---------- */
+.field-hint code {
   font-family: var(--font-mono); font-size: 0.86em;
   background: var(--surface-2); color: var(--text);
   border: 1px solid var(--border);
   padding: 1px 7px; border-radius: 6px; overflow-wrap: anywhere;
 }
-.settings-form label {
-  display: block; margin-bottom: 8px;
-  font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600;
-  letter-spacing: 0.12em; text-transform: uppercase; color: var(--body);
-}
-.settings-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.settings-row input {
-  flex: 1 1 240px; min-width: 0; min-height: 48px; padding: 12px 16px;
-  background: #050505; border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text);
-  font-family: var(--font-mono); font-size: 0.95rem;
-  transition: border-color 0.2s;
-}
-.settings-row input::placeholder { color: var(--meta); }
-.settings-row input:focus { outline: none; border-color: #ffffff; }
 .field-hint { margin-top: 10px !important; font-size: 0.87rem !important; color: var(--meta) !important; }
-@media (min-width: 860px) {
-  .settings-panel { grid-template-columns: 1fr 1.2fr; align-items: center; }
-}
 
 /* ---------- hero ---------- */
 .hero { padding: 52px 0 8px; text-align: center; }
@@ -908,10 +878,8 @@ a:hover { color: var(--body); }
   }
 }
 
-/* settings/status additions */
+/* status additions */
 .backend-status { margin-top: 14px; text-transform: none; letter-spacing: 0.02em; }
-.settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.settings-close { flex: 0 0 auto; }
 .sk-line-wide { width: 82%; } .sk-line-medium { width: 56%; } .sk-line-short { width: 38%; }
 .api-docs-link { white-space: nowrap; }
 .platform-logo { background: #101010; color: #ffffff; border: 1px solid var(--border); }
