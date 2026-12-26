@@ -917,8 +917,9 @@ its2pawan-downloader/
 |       |-- css/style.css
 |       |-- js/app.js
 |       |-- js/config.js       poll/timeout only (API base is built-in /api)
-|       |-- favicon.svg
-|       `-- og-cover.svg
+|       |-- logo.svg / logo-mark.svg / favicon.svg
+|       |-- icon-192.png / icon-512.png / apple-touch-icon.png
+|       `-- og-cover.svg / og-cover.png
 |-- backend/
 |   |-- API_CONTRACT.md        endpoint + worker contract
 |   |-- requirements.txt       fastapi, uvicorn, pydantic, yt-dlp

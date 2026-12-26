@@ -107,7 +107,7 @@ def test_docs_mention_personal_menu_and_backend_install():
 def test_asset_version_bumped():
     index = _read("index.html")
     versions = set(re.findall(r"\?v=([0-9-]+)", index))
-    assert versions == {"20261226-10"}
+    assert versions == {"20261226-11"}
 
 
 def test_server_mode_selector_system_core_lite_only():
@@ -151,3 +151,42 @@ def test_lite_fetch_auto_fallback_system_core():
     assert "Lite fail ho gaya, System Core use ho raha hai." in app
     assert "base: BUILTIN_API_BASE" in app
     assert 'applyServerMode("full")' in app
+
+
+def test_logo_favicon_og_branding_assets():
+    import json
+    import struct
+
+    index = _read("index.html")
+    docs = _read("api-docs.html")
+    for marker in (
+        'href="/assets/favicon.svg"',
+        'href="/assets/icon-192.png"',
+        'href="/assets/apple-touch-icon.png"',
+        'href="/site.webmanifest"',
+        'content="https://its2pawan-downloader.vercel.app/assets/og-cover.png"',
+        'property="og:image:width" content="1200"',
+        'property="og:image:height" content="630"',
+    ):
+        assert marker in index, marker
+    assert "/assets/og-cover.png" in docs
+    assert "twitter:card" in docs
+    # Header + footer + docs use the M/download-arrow mark, not the old glyph.
+    assert index.count("M14 42V14l18 16 18-16v28") == 2
+    assert docs.count("M14 42V14l18 16 18-16v28") == 1
+    for name in ("logo.svg", "logo-mark.svg", "favicon.svg", "og-cover.svg"):
+        svg = _read("assets", name)
+        assert "#050505" in svg and "#ffffff" in svg
+        assert "M14 42V14l18 16 18-16v28" in svg
+    def png_size(name):
+        data = (FRONTEND / "assets" / name).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        return struct.unpack(">II", data[16:24])
+    assert png_size("og-cover.png") == (1200, 630)
+    assert png_size("icon-192.png") == (192, 192)
+    assert png_size("icon-512.png") == (512, 512)
+    assert png_size("apple-touch-icon.png") == (180, 180)
+    manifest = json.loads(_read("site.webmanifest"))
+    assert manifest["name"] == "Media Explorer Downloader"
+    assert manifest["theme_color"] == "#050505"
+    assert {"192x192", "512x512"} <= {icon["sizes"] for icon in manifest["icons"]}

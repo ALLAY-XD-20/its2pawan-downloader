@@ -1,15 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">Media Explorer Downloader</title>
+  <desc id="desc">HD video and MP3 downloads for your own content. No ads.</desc>
   <rect width="1200" height="630" fill="#050505"/>
-  <g stroke="#1f1f1f" stroke-width="1">
-    <path d="M0 110h1200M0 220h1200M0 330h1200M0 440h1200M0 550h1200"/>
-    <path d="M110 0v630M220 0v630M330 0v630M440 0v630M550 0v630M660 0v630M770 0v630M880 0v630M990 0v630M1100 0v630"/>
+  <g stroke="#1a1a1a" stroke-width="1">
+    <path d="M0 105h1200M0 210h1200M0 315h1200M0 420h1200M0 525h1200"/>
+    <path d="M100 0v630M200 0v630M300 0v630M400 0v630M500 0v630M600 0v630M700 0v630M800 0v630M900 0v630M1000 0v630M1100 0v630"/>
   </g>
-  <g transform="translate(470 96)">
-    <rect width="260" height="260" rx="36" fill="#0a0a0a" stroke="#2a2a2a" stroke-width="4"/>
-    <path d="M130 56v96" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
-    <path d="M82 112l48 48 48-48" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M66 204h128" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <g transform="translate(88 150) scale(5.15)">
+    <rect x="2" y="2" width="60" height="60" rx="14" fill="#0a0a0a" stroke="#2a2a2a" stroke-width="1.6"/>
+    <path d="M14 42V14l18 16 18-16v28" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 30v12" fill="none" stroke="#9f9fa9" stroke-width="5" stroke-linecap="round"/>
+    <path d="m25.5 36.5 6.5 6.5 6.5-6.5" fill="none" stroke="#9f9fa9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 51h26" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
   </g>
-  <text x="600" y="464" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="64" font-weight="800" fill="#ffffff">Media Explorer Downloader</text>
-  <text x="600" y="526" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" fill="#9f9fa9">HD video and MP3 for your own content. No ads.</text>
+  <text x="472" y="238" font-family="Sora, Manrope, Segoe UI, Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="-2" fill="#ffffff">Media Explorer</text>
+  <text x="475" y="326" font-family="Sora, Manrope, Segoe UI, Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="-2" fill="#ffffff">Downloader</text>
+  <text x="477" y="392" font-family="Manrope, Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" fill="#9f9fa9">HD video and MP3 for your own content.</text>
+  <g font-family="JetBrains Mono, Consolas, monospace" font-size="24" font-weight="600" fill="#ffffff">
+    <rect x="475" y="440" width="176" height="52" rx="26" fill="#0a0a0a" stroke="#2a2a2a" stroke-width="2"/>
+    <text x="563" y="475" text-anchor="middle">144p-1080p</text>
+    <rect x="671" y="440" width="118" height="52" rx="26" fill="#0a0a0a" stroke="#2a2a2a" stroke-width="2"/>
+    <text x="730" y="475" text-anchor="middle">MP3</text>
+    <rect x="809" y="440" width="140" height="52" rx="26" fill="#ffffff"/>
+    <text x="879" y="475" text-anchor="middle" fill="#050505">NO ADS</text>
+  </g>
 </svg>

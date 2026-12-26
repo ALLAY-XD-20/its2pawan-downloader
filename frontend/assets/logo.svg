@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 160" role="img" aria-labelledby="title desc">
+  <title id="title">Media Explorer Downloader</title>
+  <desc id="desc">Black monochrome logo: M monogram with a download arrow, beside the Media Explorer Downloader wordmark.</desc>
+  <g transform="translate(8 8) scale(2.25)">
+    <rect x="2" y="2" width="60" height="60" rx="14" fill="#050505" stroke="#2a2a2a" stroke-width="2"/>
+    <path d="M14 42V14l18 16 18-16v28" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 30v12" fill="none" stroke="#9f9fa9" stroke-width="5" stroke-linecap="round"/>
+    <path d="m25.5 36.5 6.5 6.5 6.5-6.5" fill="none" stroke="#9f9fa9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 51h26" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="184" y="76" font-family="Sora, Manrope, Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1" fill="#ffffff">Media Explorer</text>
+  <text x="187" y="118" font-family="JetBrains Mono, Consolas, monospace" font-size="25" font-weight="600" letter-spacing="9" fill="#9f9fa9">DOWNLOADER</text>
+</svg>
