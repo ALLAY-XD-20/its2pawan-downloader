@@ -3,11 +3,6 @@
   "buildCommand": null,
   "cleanUrls": true,
   "framework": null,
-  "functions": {
-    "api/*.py": {
-      "maxDuration": 30
-    }
-  },
   "headers": [
     {
       "headers": [
@@ -34,8 +29,31 @@
         }
       ],
       "source": "/assets/(.*)"
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ],
   "outputDirectory": "frontend",
-  "trailingSlash": false
+  "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/api/docs",
+      "destination": "/api-docs"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "http://5.83.134.130:8000/api/:path*"
+    }
+  ]
 }

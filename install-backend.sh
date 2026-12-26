@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Its2Pawan Downloader — one-line VPS backend install
-# Usage: curl -fsSL https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/install-backend.sh | bash
+# Usage (install or fix/update an existing install, idempotent):
+#   curl -fsSL "https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/install-backend.sh?v=2" | sudo bash
 set -euo pipefail
 
 REPO_RAW="https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main"
@@ -32,14 +33,27 @@ python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip
 "$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements-backend.txt"
 
-if [ ! -f "$INSTALL_DIR/.env" ]; then
-  cat > "$INSTALL_DIR/.env" <<EOF
-HOST=127.0.0.1
-PORT=$PORT
-DOWNLOAD_DIR=$INSTALL_DIR/downloads
-CORS_ORIGINS=https://its2pawan-downloader.vercel.app
-EOF
-  echo "==> Created $INSTALL_DIR/.env"
+# Idempotent .env fix: create if missing, otherwise update keys in place
+# (keeps any other settings such as BACKEND_API_KEY untouched).
+touch "$INSTALL_DIR/.env"
+set_env() {
+  key="$1"; value="$2"
+  if grep -q "^${key}=" "$INSTALL_DIR/.env"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "$INSTALL_DIR/.env"
+  else
+    echo "${key}=${value}" >> "$INSTALL_DIR/.env"
+  fi
+}
+set_env HOST 0.0.0.0
+set_env PORT "$PORT"
+set_env DOWNLOAD_DIR "$INSTALL_DIR/downloads"
+set_env CORS_ORIGINS "https://its2pawan-downloader.vercel.app"
+set_env FILE_EXPIRY_HOURS 48
+echo "==> .env ready (HOST=0.0.0.0 PORT=$PORT FILE_EXPIRY_HOURS=48 auto-cleaner)"
+
+if command -v ufw >/dev/null 2>&1; then
+  echo "==> Allowing $PORT/tcp in ufw..."
+  ufw allow "$PORT/tcp" || true
 fi
 
 echo "==> Creating systemd service..."
@@ -73,14 +87,15 @@ for i in $(seq 1 15); do
     echo ""
     curl -fsS "http://127.0.0.1:$PORT/api/health"
     echo ""
-    echo "==> Done. Backend is running on http://127.0.0.1:$PORT"
-    echo "    Health:  http://127.0.0.1:$PORT/api/health"
-    echo "    Docs:    http://127.0.0.1:$PORT/api/docs"
+    PUBLIC_IP="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+    echo "==> Done. Backend is running on 0.0.0.0:$PORT (public IP: $PUBLIC_IP)"
+    echo "    Health:  http://$PUBLIC_IP:$PORT/api/health"
+    echo "    Docs:    http://$PUBLIC_IP:$PORT/api/docs"
     echo "    Logs:    journalctl -u its2pawan-downloader -f"
+    echo "    Downloaded files auto-delete after 48 hours."
     echo ""
-    echo "Next: point a domain (api.your-domain.com) to this VPS, put nginx + HTTPS"
-    echo "in front of port $PORT (guide in README), then set the site apiBase to"
-    echo "https://api.your-domain.com/api"
+    echo "No domain needed: the Vercel site proxies /api to this IP server-side."
+    echo "Optional later: domain + nginx + HTTPS (guide in README)."
     exit 0
   fi
   sleep 2

@@ -356,6 +356,46 @@ the worker stops and discards partials.
   `169.254.169.254` cloud metadata endpoints
 - per-IP rate limit on `/api/*` (health excluded), `429` with `Retry-After`
 
+## Current live setup: Vercel site + VPS backend by IP (no domain)
+
+The live site https://its2pawan-downloader.vercel.app is HTTPS, so the
+browser cannot call `http://<vps-ip>:8000` directly (mixed content).
+Instead Vercel proxies server-side: `vercel.json` rewrites
+`/api/:path*` to `http://5.83.134.130:8000/api/:path*` (fixed IP, no
+user-controlled destination), while `/api/docs` still serves this
+project's docs page. The frontend keeps using same-origin `/api` and
+runs in **full mode** (queue, ffmpeg merge, MP3) because the VPS
+backend answers health with `"mode": "vps-full"`,
+`"worker_available": true`.
+
+- **No domain needed.** A domain + nginx + HTTPS stays optional
+  (section 2b) for a cleaner long-term setup.
+- **Downloaded files auto-delete after 48 hours**
+  (`FILE_EXPIRY_HOURS=48`): the backend cleanup thread removes the
+  job record, file and folder; orphan folders from a previous process
+  are swept too.
+- **Install / fix / update the VPS backend with one curl** (idempotent:
+  fresh backend.py, deps update, `.env` fixed to `HOST=0.0.0.0`,
+  `PORT=8000`, `FILE_EXPIRY_HOURS=48`, ufw allows 8000/tcp if present,
+  systemd restart, health check):
+
+  ```bash
+  curl -fsSL "https://raw.githubusercontent.com/Its2Pawan/its2pawan-downloader/main/install-backend.sh?v=2" | sudo bash
+  ```
+
+- **Honest proxy limits:** every API byte (including file downloads)
+  passes through Vercel, so it counts against the Vercel plan's data
+  transfer quota. The backend must send its first byte within ~120s
+  of a proxied request (job polling is instant; the file endpoint
+  streams, so this is normally fine). There is no 4.5 MB serverless
+  function response limit on this rewrite route. The Vercel-to-VPS hop
+  is plain HTTP and the backend port is public, so anyone can call the
+  API directly at the IP — rate limits in the backend still apply.
+- The old Vercel lite serverless functions were moved to `lite-api/`
+  (kept for rollback/reference). They must NOT live in `api/`, because
+  Vercel gives filesystem/functions precedence over rewrites and they
+  would shadow the VPS proxy for `/api/health|info|download|docs`.
+
 ## Deployment: Vercel lite mode vs Docker full mode
 
 ### The two modes, honestly
@@ -529,7 +569,7 @@ MAX_DURATION_SECONDS=7200
 RATE_LIMIT_REQUESTS=30
 RATE_LIMIT_WINDOW_SECONDS=60
 MAX_CONCURRENT_DOWNLOADS=2
-FILE_EXPIRY_HOURS=24
+FILE_EXPIRY_HOURS=48
 # Optional: set BACKEND_API_KEY to require header X-API-Key on /api/*
 # (health/docs stay public). Empty = open API, a warning is logged.
 # Note the public website does not send this header, so only set it if

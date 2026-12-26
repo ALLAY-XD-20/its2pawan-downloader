@@ -30,7 +30,7 @@ Environment (all optional):
     CORS_ORIGINS=https://its2pawan-downloader.vercel.app
     DOWNLOAD_DIR=downloads
     MAX_FILE_SIZE_MB=500  MAX_DURATION_SECONDS=7200
-    MAX_CONCURRENT_DOWNLOADS=2  FILE_EXPIRY_HOURS=24
+    MAX_CONCURRENT_DOWNLOADS=2  FILE_EXPIRY_HOURS=48
     RATE_LIMIT_REQUESTS=30  RATE_LIMIT_WINDOW_SECONDS=60
     BACKEND_API_KEY=            # set it to require header X-API-Key;
                                 # empty = open API (a warning is logged)
@@ -124,7 +124,7 @@ class Settings:
         default_factory=lambda: min(8, _int_env("MAX_CONCURRENT_DOWNLOADS", 2))
     )
     file_expiry_hours: float = field(
-        default_factory=lambda: _float_env("FILE_EXPIRY_HOURS", 24.0)
+        default_factory=lambda: _float_env("FILE_EXPIRY_HOURS", 48.0)
     )
     rate_limit_requests: int = field(
         default_factory=lambda: _int_env("RATE_LIMIT_REQUESTS", 30)
