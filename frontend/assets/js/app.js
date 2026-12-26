@@ -24,7 +24,10 @@
   var LS_HISTORY = "its2pawan_downloader_history";
   var LS_JOBS = "its2pawan_downloader_jobs";
   var LS_API_BASE = "media_explorer_api_base";
-  var BUILTIN_API_BASE = "/api";
+  var LS_SERVER_MODE = "media_explorer_server_mode";
+  var BUILTIN_API_BASE = "/api";       // Full VPS (Vercel -> VPS proxy)
+  var LITE_API_BASE = "/api/lite";     // Vercel serverless lite functions
+  var SERVER_MODES = { full: BUILTIN_API_BASE, lite: LITE_API_BASE };
   var HISTORY_LIMIT = 30;
 
   var VIDEO_QUALITIES = [
@@ -174,7 +177,9 @@
     personalApiSave: $("personalApiSave"),
     personalApiReset: $("personalApiReset"),
     personalApiCurrent: $("personalApiCurrent"),
-    personalApiError: $("personalApiError")
+    personalApiError: $("personalApiError"),
+    serverModeHint: $("serverModeHint"),
+    modeBtns: Array.prototype.slice.call(document.querySelectorAll("[data-server-mode]"))
   };
 
   /* ---------------- state ---------------- */
@@ -307,21 +312,54 @@
     return { base: parsed.origin + path };
   }
 
-  function loadSavedApiBase() {
+  function loadCustomApiBase() {
     try {
       var raw = window.localStorage.getItem(LS_API_BASE);
-      if (!raw) return BUILTIN_API_BASE;
+      if (!raw) return "";
       var result = normalizeApiBase(raw);
-      return result.base || BUILTIN_API_BASE;
+      return result.base || "";
     } catch (err) {
-      return BUILTIN_API_BASE;
+      return "";
     }
   }
 
-  var API_BASE = loadSavedApiBase();
+  function loadServerMode(customBase) {
+    try {
+      var saved = window.localStorage.getItem(LS_SERVER_MODE);
+      if (saved === "full" || saved === "lite" || saved === "custom") {
+        if (saved !== "custom" || customBase) return saved;
+      }
+    } catch (err) { /* fall through */ }
+    // Backward compat: a previously saved custom API stays active.
+    return customBase ? "custom" : "full";
+  }
+
+  var CUSTOM_API_BASE = loadCustomApiBase();
+  var SERVER_MODE = loadServerMode(CUSTOM_API_BASE);
+  var API_BASE = SERVER_MODE === "custom" ? CUSTOM_API_BASE : SERVER_MODES[SERVER_MODE];
 
   function getApiBase() { return API_BASE; }
-  function isCustomApi() { return API_BASE !== BUILTIN_API_BASE; }
+  function getServerMode() { return SERVER_MODE; }
+  function isCustomApi() { return SERVER_MODE === "custom"; }
+  function serverModeLabel() {
+    return SERVER_MODE === "lite" ? "Lite"
+      : SERVER_MODE === "custom" ? "Custom" : "Full VPS";
+  }
+
+  function updateModeButtons() {
+    els.modeBtns.forEach(function (btn) {
+      btn.setAttribute("aria-pressed",
+        btn.getAttribute("data-server-mode") === SERVER_MODE ? "true" : "false");
+    });
+    if (els.serverModeHint) {
+      els.serverModeHint.textContent =
+        SERVER_MODE === "lite"
+          ? "Lite server: direct download only, queue/merge/MP3 conversion nahi. Kuch sites Lite IP ko block kar sakti hain — tab Full VPS try karo."
+          : SERVER_MODE === "custom"
+            ? "Custom server: apna API use ho raha hai (" + CUSTOM_API_BASE + "). Badalne ke liye gear settings kholo."
+            : "Full VPS server: queue, 1080p merge aur MP3 conversion. File 48 ghante baad auto delete.";
+    }
+  }
 
   function apiUrl(path) {
     return API_BASE + path;
@@ -360,7 +398,7 @@
   function personalApiStatusText() {
     var where = isCustomApi()
       ? "Abhi apna API use ho raha hai: " + API_BASE
-      : "Abhi built-in API (/api) use ho raha hai.";
+      : "Abhi " + serverModeLabel() + " server (" + API_BASE + ") use ho raha hai.";
     var status = state.backend.status === "online"
       ? " Server online hai."
       : state.backend.status === "offline"
@@ -371,7 +409,7 @@
 
   function updatePersonalMenu() {
     if (els.personalApiInput) {
-      els.personalApiInput.value = isCustomApi() ? API_BASE : "";
+      els.personalApiInput.value = CUSTOM_API_BASE || "";
     }
     if (els.personalApiCurrent) {
       els.personalApiCurrent.textContent = personalApiStatusText();
@@ -405,22 +443,39 @@
     }
   }
 
-  function applyApiBase(base, message) {
+  function applyServerMode(mode, message) {
+    var base = mode === "custom" ? CUSTOM_API_BASE : SERVER_MODES[mode];
+    if (!base) { openPersonalMenu(); return; }
     if (base !== API_BASE) {
       // Job ids belong to the old server: stop polling them on the new
       // one and let Retry recreate them there. Done cards keep their
       // existing file link to the old server.
-      settleRestoredJobs("API badal gaya hai, isliye ye job ruk gaya. Retry dabao, naye API par dobara ban jayega.");
+      settleRestoredJobs("Server badal gaya hai, isliye ye job ruk gaya. Retry dabao, naye server par dobara ban jayega.");
     }
+    SERVER_MODE = mode;
     API_BASE = base;
-    try {
-      if (base === BUILTIN_API_BASE) window.localStorage.removeItem(LS_API_BASE);
-      else window.localStorage.setItem(LS_API_BASE, base);
-    } catch (err) { /* storage blocked: applies for this session only */ }
+    try { window.localStorage.setItem(LS_SERVER_MODE, mode); } catch (err) {}
     state.backend.checkedOnce = false;
+    state.backend.vercelLite = mode === "lite";
+    updateModeButtons();
     updatePersonalMenu();
-    toast(message, "success");
+    if (message) toast(message, "success");
     checkBackendHealth().then(updatePersonalMenu);
+  }
+
+  function onModeButtonClick(event) {
+    var mode = event.currentTarget.getAttribute("data-server-mode");
+    if (mode === SERVER_MODE) return;
+    if (mode === "custom" && !CUSTOM_API_BASE) {
+      toast("Pehle apna API add karo, phir Custom mode chalega.", "info");
+      openPersonalMenu();
+      return;
+    }
+    applyServerMode(mode, serverModeLabelFor(mode) + " server on ho gaya.");
+  }
+
+  function serverModeLabelFor(mode) {
+    return mode === "lite" ? "Lite" : mode === "custom" ? "Custom" : "Full VPS";
   }
 
   function onPersonalApiSave(event) {
@@ -433,7 +488,9 @@
       els.personalApiSave.classList.add("is-loading");
     }
     testApiBase(result.base).then(function () {
-      applyApiBase(result.base, "Apna API save ho gaya: " + result.base);
+      CUSTOM_API_BASE = result.base;
+      try { window.localStorage.setItem(LS_API_BASE, result.base); } catch (err) {}
+      applyServerMode("custom", "Custom server save ho gaya: " + result.base);
     }).catch(function () {
       showPersonalApiError(
         "Is API se health check fail ho gaya. Backend chalu hai ya nahi, URL ke end me /api hai ya nahi, aur CORS me is site ka origin allowed hai ya nahi — ye check karo. Kuch save nahi hua; chaho to Reset to built-in dabakar built-in API par wapas aa jao."
@@ -447,7 +504,9 @@
   }
 
   function onPersonalApiReset() {
-    applyApiBase(BUILTIN_API_BASE, "Built-in API (/api) par wapas aa gaye.");
+    CUSTOM_API_BASE = "";
+    try { window.localStorage.removeItem(LS_API_BASE); } catch (err) {}
+    applyServerMode("full", "Full VPS server par wapas aa gaye.");
   }
 
   function onPersonalMenuKeydown(event) {
@@ -484,8 +543,7 @@
       els.backendStatusText.textContent =
         status === "checking" ? "Server check ho raha hai..."
         : status === "offline" ? "Download server offline hai"
-        : state.backend.vercelLite ? "Download server online hai (Lite mode)"
-        : "Download server online hai (Full mode)";
+        : "Download server online hai (" + serverModeLabel() + " mode)";
     }
     if (els.addQueueLabel) {
       els.addQueueLabel.textContent =
@@ -1419,6 +1477,10 @@
   }
 
   if (els.settingsBtn) els.settingsBtn.addEventListener("click", openPersonalMenu);
+  els.modeBtns.forEach(function (btn) {
+    btn.addEventListener("click", onModeButtonClick);
+  });
+  updateModeButtons();
   if (els.personalMenuClose) els.personalMenuClose.addEventListener("click", closePersonalMenu);
   if (els.personalApiForm) els.personalApiForm.addEventListener("submit", onPersonalApiSave);
   if (els.personalApiReset) els.personalApiReset.addEventListener("click", onPersonalApiReset);

@@ -49,6 +49,11 @@ set_env PORT "$PORT"
 set_env DOWNLOAD_DIR "$INSTALL_DIR/downloads"
 set_env CORS_ORIGINS "https://its2pawan-downloader.vercel.app"
 set_env FILE_EXPIRY_HOURS 48
+# Proxy rotation stays OFF unless the operator opts in (untrusted public
+# proxies). Preserve an existing choice across re-runs of this installer.
+grep -q "^USE_PROXY_ROTATION=" "$INSTALL_DIR/.env" || echo "USE_PROXY_ROTATION=0" >> "$INSTALL_DIR/.env"
+grep -q "^PROXY_MAX_RETRIES=" "$INSTALL_DIR/.env" || echo "PROXY_MAX_RETRIES=3" >> "$INSTALL_DIR/.env"
+echo "==> Proxy rotation: $(grep '^USE_PROXY_ROTATION=' "$INSTALL_DIR/.env") (set USE_PROXY_ROTATION=1 in $INSTALL_DIR/.env + restart to enable blocked-IP proxy retry)"
 echo "==> .env ready (HOST=0.0.0.0 PORT=$PORT FILE_EXPIRY_HOURS=48 auto-cleaner)"
 
 if command -v ufw >/dev/null 2>&1; then

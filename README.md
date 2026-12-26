@@ -389,6 +389,20 @@ backend answers health with `"mode": "vps-full"`,
 
 - **No domain needed.** A domain + nginx + HTTPS stays optional
   (section 2b) for a cleaner long-term setup.
+- **Server modes (frontend selector):** **Full VPS** (`/api`, queue +
+  merge + MP3 via the VPS), **Lite** (`/api/lite`, Vercel serverless
+  direct download, no queue/merge/conversion), **Custom** (your own API
+  base from the gear settings menu). Choice is saved in localStorage.
+- **Blocked-IP proxy rotation (opt-in, OFF by default):** set
+  `USE_PROXY_ROTATION=1` in the backend `.env` and restart. Only after a
+  direct attempt is IP-blocked does the backend retry through public HTTP
+  proxies from `PROXY_LIST_URL` (default
+  `https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt`,
+  cached for `PROXY_CACHE_TTL_SECONDS`, TCP health-checked, max
+  `PROXY_MAX_RETRIES` attempts, cap 5). **Warning:** public proxies are
+  untrusted third parties — they can see connection metadata and may be
+  slow/dead/malicious. No cookies, login or API keys are ever sent through
+  them; only `http://` proxies with public IP literals are accepted.
 - **Downloaded files auto-delete after 48 hours**
   (`FILE_EXPIRY_HOURS=48`): the backend cleanup thread removes the
   job record, file and folder; orphan folders from a previous process

@@ -1,4 +1,4 @@
-"""Background job queue / worker pool for Its2Pawan Downloader.
+"""Background job queue / worker pool for Media Explorer Downloader.
 
 Usage from ``app.main`` / ``app.jobs`` (owned by another module):
 

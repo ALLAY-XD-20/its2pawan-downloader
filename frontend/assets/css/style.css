@@ -921,3 +921,11 @@ a:hover { color: var(--body); }
 .modal-actions .btn .spinner { display: none; }
 .modal-actions .btn.is-loading .spinner { display: block; }
 body.modal-open { overflow: hidden; }
+
+/* ---------- server mode selector ---------- */
+.server-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.server-mode-label { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--meta); margin-right: 2px; }
+.mode-btn { min-height: 44px; padding: 10px 18px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--body); font: inherit; font-weight: 700; cursor: pointer; }
+.mode-btn:hover { color: var(--text); border-color: #3a3a3a; }
+.mode-btn[aria-pressed="true"] { background: #ffffff; border-color: #ffffff; color: #000000; }
+.mode-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }

@@ -33,7 +33,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261226-7">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261226-8">
 
   <script type="application/ld+json">
   {
@@ -114,6 +114,13 @@
         <span class="dot" aria-hidden="true"></span>
         <span id="backendStatusText">Server check ho raha hai...</span>
       </p>
+      <div class="server-mode" role="group" aria-label="Server mode">
+        <span class="server-mode-label">Server</span>
+        <button class="mode-btn" type="button" data-server-mode="full" aria-pressed="true">Full VPS</button>
+        <button class="mode-btn" type="button" data-server-mode="lite" aria-pressed="false">Lite</button>
+        <button class="mode-btn" type="button" data-server-mode="custom" aria-pressed="false">Custom</button>
+      </div>
+      <p class="field-hint" id="serverModeHint">Full VPS: queue, 1080p merge aur MP3 conversion. Lite: direct download, no queue/merge. Custom: apna API gear settings se add karo.</p>
       <p class="field-hint">Full mode: queue, 1080p merge aur MP3 conversion chalta hai. Downloaded file 48 ghante baad server se auto delete ho jati hai, isliye time par download kar lo. YouTube kabhi-kabhi server ki IP ko bot-check me rok sakta hai — login ya cookies mat do.</p>
 
       <div class="downloader-card" id="downloaderCard">
@@ -419,7 +426,7 @@
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="assets/js/config.js?v=20261226-7"></script>
-  <script src="assets/js/app.js?v=20261226-7" defer></script>
+  <script src="assets/js/config.js?v=20261226-8"></script>
+  <script src="assets/js/app.js?v=20261226-8" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 # =============================================================================
-# Its2Pawan Downloader — backend only (API service)
+# Media Explorer Downloader — backend only (API service)
 # =============================================================================
 # The frontend is static and deploys separately (e.g. Vercel, see
 # vercel.json). This compose file runs ONLY the backend, because yt-dlp

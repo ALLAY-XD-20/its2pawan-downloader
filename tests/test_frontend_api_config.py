@@ -78,8 +78,9 @@ def test_own_api_saved_in_localstorage_with_validation():
 def test_default_is_builtin_same_origin_api():
     app = _read("assets", "js", "app.js")
     assert 'var BUILTIN_API_BASE = "/api";' in app
-    assert "var API_BASE = loadSavedApiBase();" in app
-    assert "return BUILTIN_API_BASE;" in app  # no/invalid saved value
+    assert 'var LITE_API_BASE = "/api/lite";' in app
+    assert "loadServerMode(CUSTOM_API_BASE)" in app
+    assert 'return customBase ? "custom" : "full";' in app  # default Full
     # Requests are built from the active base.
     assert "API_BASE + path" in app
     # No real absolute API URL is baked into the page script (the
@@ -106,4 +107,17 @@ def test_docs_mention_personal_menu_and_backend_install():
 def test_asset_version_bumped():
     index = _read("index.html")
     versions = set(re.findall(r"\?v=([0-9-]+)", index))
-    assert versions == {"20261226-7"}
+    assert versions == {"20261226-8"}
+
+
+def test_server_mode_selector_full_lite_custom():
+    index = _read("index.html")
+    for mode in ("full", "lite", "custom"):
+        assert f'data-server-mode="{mode}"' in index
+    assert 'id="serverModeHint"' in index
+    app = _read("assets", "js", "app.js")
+    assert 'var LS_SERVER_MODE = "media_explorer_server_mode";' in app
+    assert "applyServerMode" in app
+    assert "onModeButtonClick" in app
+    # Custom without a saved API opens the gear menu instead of breaking.
+    assert 'mode === "custom" && !CUSTOM_API_BASE' in app

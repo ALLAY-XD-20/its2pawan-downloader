@@ -1,4 +1,4 @@
-"""Shared fixtures for the Its2Pawan Downloader API contract tests.
+"""Shared fixtures for the Media Explorer Downloader API contract tests.
 
 Design notes
 ------------

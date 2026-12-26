@@ -1,4 +1,4 @@
-"""Download engine for Its2Pawan Downloader (yt-dlp based).
+"""Download engine for Media Explorer Downloader (yt-dlp based).
 
 Contract assumed from ``app.jobs`` (owned by another module, not touched here):
 

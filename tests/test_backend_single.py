@@ -87,7 +87,7 @@ def test_info_rejects_unsupported_and_private(client):
 
 
 def test_job_flow_mocked(client, monkeypatch, tmp_path):
-    def fake_download(job, client=None):
+    def fake_download(job, client=None, proxy=None):
         out_dir = backend._job_dir(job.id)
         out_dir.mkdir(parents=True, exist_ok=True)
         final = out_dir / "Big Buck Bunny.mp4"

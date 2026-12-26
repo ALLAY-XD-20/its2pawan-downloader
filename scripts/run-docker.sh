@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Its2Pawan Downloader — run backend in Docker
+# Media Explorer Downloader — run backend in Docker
 # Usage:  ./scripts/run-docker.sh            # build + start (detached)
 #         ./scripts/run-docker.sh logs       # follow API logs
 #         ./scripts/run-docker.sh down       # stop and remove containers

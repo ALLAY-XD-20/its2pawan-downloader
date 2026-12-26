@@ -22,11 +22,13 @@ def test_vercel_rewrite_proxies_api_to_fixed_vps_ip():
         "source": "/api/:path*",
         "destination": "http://5.83.134.130:8000/api/:path*",
     }
-    # No serverless functions config: filesystem/functions would shadow
-    # the rewrite (Vercel precedence), so lite code lives in lite-api/.
-    assert "functions" not in config
-    assert not (ROOT / "api").exists()
-    assert (ROOT / "lite-api" / "health.py").is_file()
+    # Lite functions live at api/lite/*: Vercel filesystem/functions take
+    # precedence over rewrites, so /api/lite/* hits the function while
+    # every other /api/* path still rewrites to the VPS.
+    assert config["functions"] == {"api/lite/*.py": {"maxDuration": 30}}
+    for name in ("health.py", "info.py", "download.py"):
+        assert (ROOT / "api" / "lite" / name).is_file()
+        assert (ROOT / "lite-api" / name).is_file()
 
 
 def test_install_script_is_idempotent_fix():

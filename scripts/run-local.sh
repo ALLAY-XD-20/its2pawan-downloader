@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Its2Pawan Downloader — run backend locally (no Docker)
+# Media Explorer Downloader — run backend locally (no Docker)
 # Usage:  ./scripts/run-local.sh
 # Env:    PORT=8000 HOST=0.0.0.0 APP_MODULE=backend.app.main:app ./scripts/run-local.sh
 # Needs:  python3 (3.10+), ffmpeg on PATH (yt-dlp merges audio+video with it)

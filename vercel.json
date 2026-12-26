@@ -55,5 +55,10 @@
       "source": "/api/:path*",
       "destination": "http://5.83.134.130:8000/api/:path*"
     }
-  ]
+  ],
+  "functions": {
+    "api/lite/*.py": {
+      "maxDuration": 30
+    }
+  }
 }

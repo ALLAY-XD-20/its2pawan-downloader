@@ -1,0 +1,63 @@
+"""GET /api/lite/health — Vercel serverless (lite mode, no ffmpeg, no queue)."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler
+
+
+def health_payload() -> dict:
+    try:
+        import yt_dlp
+
+        version = yt_dlp.version.__version__
+        available = True
+    except Exception:  # pragma: no cover - import guard
+        version, available = None, False
+    return {
+        "status": "ok" if available else "degraded",
+        "mode": "vercel-lite",
+        "version": "1.0.0",
+        "yt_dlp_available": available,
+        "yt_dlp_version": version,
+        "ffmpeg_available": False,
+        "conversion_available": False,
+        "worker_available": False,
+        "jobs": 0,
+        "endpoints": ["GET /api/lite/health", "POST /api/lite/info", "GET /api/lite/download"],
+        "note": (
+            "Lite mode: info + direct-format redirect only. No merging, no MP3 "
+            "conversion (audio is the source's native format), no job queue."
+        ),
+        "time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+class handler(BaseHTTPRequestHandler):
+    def _send(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        payload = health_payload()
+        self._send(payload, 200 if payload["yt_dlp_available"] else 503)
+
+    do_HEAD = do_GET
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept")
+        self.end_headers()
+
+    def log_message(self, *args) -> None:  # keep function logs clean
+        pass

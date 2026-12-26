@@ -1,1 +1,1 @@
-"""Its2Pawan Downloader backend package."""
+"""Media Explorer Downloader backend package."""

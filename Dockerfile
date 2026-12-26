@@ -1,5 +1,5 @@
 # =============================================================================
-# Its2Pawan Downloader — backend (FastAPI + yt-dlp + ffmpeg)
+# Media Explorer Downloader — backend (FastAPI + yt-dlp + ffmpeg)
 # =============================================================================
 # DEPLOY TRUTH (read before deploying):
 #   * yt-dlp is NOT reliable on Vercel serverless: functions have short

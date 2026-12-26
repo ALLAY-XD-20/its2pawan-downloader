@@ -32,6 +32,10 @@ Environment (all optional):
     MAX_FILE_SIZE_MB=500  MAX_DURATION_SECONDS=7200
     MAX_CONCURRENT_DOWNLOADS=2  FILE_EXPIRY_HOURS=48
     RATE_LIMIT_REQUESTS=30  RATE_LIMIT_WINDOW_SECONDS=60
+    USE_PROXY_ROTATION=0   # opt-in: 1 = rotate public HTTP proxies on IP-block
+    PROXY_LIST_URL=https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt
+    PROXY_MAX_RETRIES=3    # proxy attempts after direct fails (cap 5)
+    PROXY_CACHE_TTL_SECONDS=3600
     BACKEND_API_KEY=            # set it to require header X-API-Key;
                                 # empty = open API (a warning is logged)
 
@@ -49,7 +53,9 @@ import logging
 import mimetypes
 import os
 import re
+import random
 import shutil
+import socket
 import threading
 import time
 import uuid
@@ -61,6 +67,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -88,6 +95,15 @@ def _int_env(name: str, default: int, minimum: int = 1) -> int:
     except ValueError:
         return default
     return value if value >= minimum else default
+
+
+def _bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
 
 
 def _float_env(name: str, default: float) -> float:
@@ -132,6 +148,18 @@ class Settings:
     rate_limit_window_seconds: int = field(
         default_factory=lambda: _int_env("RATE_LIMIT_WINDOW_SECONDS", 60)
     )
+    # Public-proxy rotation is OFF by default (untrusted third parties).
+    # Operator must explicitly opt in; see ProxyPool security notes.
+    use_proxy_rotation: bool = field(
+        default_factory=lambda: _bool_env("USE_PROXY_ROTATION", False))
+    proxy_list_url: str = field(default_factory=lambda: os.getenv(
+        "PROXY_LIST_URL",
+        "https://raw.githubusercontent.com/TuanMinPay/live-proxy/master/http.txt",
+    ).strip())
+    proxy_max_retries: int = field(default_factory=lambda: min(
+        5, _int_env("PROXY_MAX_RETRIES", 3)))
+    proxy_cache_ttl_seconds: int = field(default_factory=lambda: _int_env(
+        "PROXY_CACHE_TTL_SECONDS", 3600))
     # Optional shared secret. Empty = open API (warning logged at startup).
     backend_api_key: str = field(
         default_factory=lambda: os.getenv("BACKEND_API_KEY", "").strip()
@@ -149,6 +177,10 @@ def _download_dir() -> Path:
 
 
 settings = Settings()
+if settings.use_proxy_rotation:
+    logger.warning(
+        "USE_PROXY_ROTATION=1: untrusted public proxies will be used only "
+        "after a direct IP-block. Never send credentials through them.")
 
 # ---------------------------------------------------------------------------
 # Errors — always clean human JSON, never a raw 502 / stack trace
@@ -218,6 +250,169 @@ def _host_is_private(host: str) -> bool:
         return _ip_is_blocked(ipaddress.ip_address(host))
     except ValueError:
         return False  # DNS name, checked against the allowlist instead
+
+
+# ---------------------------------------------------------------------------
+# Optional public-proxy rotation (opt-in, OFF by default)
+#
+# SECURITY: the proxy list is UNTRUSTED third-party data. Public proxies can
+# see connection metadata (and plain-HTTP traffic), may be slow, dead, or
+# malicious, and must never receive credentials. This backend never sends
+# cookies/login/API keys through them (public links only), only http://
+# proxies with public IP literals are accepted (no credentials, no private/
+# reserved IPs, no DNS names -> no rebinding), rotation only runs after a
+# direct attempt is IP-blocked, and retries are capped. Enable only with
+# USE_PROXY_ROTATION=1 if the operator accepts that trade-off.
+# ---------------------------------------------------------------------------
+
+_PROXY_LINE_RE = re.compile(r"^(?:http://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
+
+
+def parse_proxy_line(line: str) -> Optional[str]:
+    """'1.2.3.4:8080' / 'http://1.2.3.4:8080' -> 'http://1.2.3.4:8080'.
+
+    Anything else (credentials, https/socks, hostnames, private IPs,
+    paths, junk) is rejected."""
+    match = _PROXY_LINE_RE.match((line or "").strip())
+    if not match:
+        return None
+    host, port_text = match.groups()
+    try:
+        ip = ipaddress.ip_address(host)
+        port = int(port_text)
+    except ValueError:
+        return None
+    if not ip.is_global or _ip_is_blocked(ip) or not (1 <= port <= 65535):
+        return None
+    return f"http://{host}:{port}"
+
+
+def parse_proxy_list(text: str, limit: int = 2000) -> list[str]:
+    seen: dict[str, None] = {}
+    for line in (text or "").splitlines():
+        proxy = parse_proxy_line(line)
+        if proxy:
+            seen.setdefault(proxy, None)
+        if len(seen) >= limit:
+            break
+    return list(seen)
+
+
+class ProxyPool:
+    """Fetch + cache + health-check + rotate public HTTP proxies."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._proxies: list[str] = []
+        self._fetched_at = 0.0
+        self._index = 0
+        self._cooldown: dict[str, float] = {}
+
+    # -- list loading ----------------------------------------------------
+    def _cache_file(self) -> Path:
+        return settings.download_dir / ".proxy-cache.txt"
+
+    def _fetch_remote(self) -> list[str]:
+        url = settings.proxy_list_url
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.username or parsed.password:
+            logger.warning("PROXY_LIST_URL must be plain https; ignoring")
+            return []
+        request = Request(url, headers={"User-Agent": "media-explorer-downloader"})
+        with urlopen(request, timeout=10) as response:  # noqa: S310 - https checked
+            raw = response.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            logger.warning("Proxy list too large; ignoring")
+            return []
+        return parse_proxy_list(raw.decode("utf-8", "ignore"))
+
+    def _load(self) -> list[str]:
+        ttl = settings.proxy_cache_ttl_seconds
+        now = time.time()
+        if self._proxies and now - self._fetched_at < ttl:
+            return self._proxies
+        proxies: list[str] = []
+        cache = self._cache_file()
+        try:
+            if cache.is_file() and now - cache.stat().st_mtime < ttl:
+                proxies = parse_proxy_list(cache.read_text(errors="ignore"))
+        except OSError:
+            proxies = []
+        if not proxies:
+            try:
+                proxies = self._fetch_remote()
+            except Exception as exc:  # network/DNS/HTTP: fall back to stale cache
+                logger.warning("Proxy list fetch failed: %s", type(exc).__name__)
+                try:
+                    if cache.is_file():
+                        proxies = parse_proxy_list(cache.read_text(errors="ignore"))
+                except OSError:
+                    proxies = []
+            if proxies:
+                try:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    cache.write_text("\n".join(proxies) + "\n")
+                except OSError:
+                    pass
+        if proxies:
+            random.shuffle(proxies)
+            self._proxies = proxies
+            self._fetched_at = now
+            logger.info("Proxy pool loaded: %d public proxies (untrusted)", len(proxies))
+        return self._proxies
+
+    # -- health + rotation -------------------------------------------------
+    @staticmethod
+    def _tcp_ok(proxy: str, timeout: float = 3.0) -> bool:
+        parsed = urlparse(proxy)
+        try:
+            with socket.create_connection((parsed.hostname, parsed.port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+    def next_proxy(self, exclude: Optional[set] = None) -> Optional[str]:
+        """Next TCP-reachable proxy, skipping excluded/cooldown ones.
+
+        Health check is a bounded TCP connect (max 12 candidates) so a
+        dead list cannot stall a request for minutes."""
+        if not settings.use_proxy_rotation:
+            return None
+        exclude = exclude or set()
+        with self._lock:
+            proxies = list(self._load())
+            start = self._index
+            self._index += 1
+        if not proxies:
+            return None
+        now = time.time()
+        checked = 0
+        for offset in range(len(proxies)):
+            proxy = proxies[(start + offset) % len(proxies)]
+            if proxy in exclude or self._cooldown.get(proxy, 0) > now:
+                continue
+            checked += 1
+            if checked > 12:
+                break
+            if self._tcp_ok(proxy):
+                return proxy
+            self.mark_bad(proxy)
+        return None
+
+    def mark_bad(self, proxy: Optional[str], cooldown_seconds: int = 600) -> None:
+        if proxy:
+            with self._lock:
+                self._cooldown[proxy] = time.time() + cooldown_seconds
+
+    def status(self) -> dict:
+        return {
+            "proxy_rotation_enabled": bool(settings.use_proxy_rotation),
+            "proxy_pool_size": len(self._proxies),
+            "proxy_max_retries": settings.proxy_max_retries,
+        }
+
+
+proxy_pool = ProxyPool()
 
 
 def validate_url(url: Any) -> str:
@@ -333,7 +528,7 @@ def _load_yt_dlp():
     return yt_dlp
 
 
-def _base_opts(client: Optional[str] = None) -> dict:
+def _base_opts(client: Optional[str] = None, proxy: Optional[str] = None) -> dict:
     opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -348,6 +543,9 @@ def _base_opts(client: Optional[str] = None) -> dict:
     }
     if client:
         opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+    if proxy:
+        opts["proxy"] = proxy
+        opts["socket_timeout"] = 12
     return opts
 
 
@@ -368,9 +566,10 @@ def _has_usable_format(info: dict) -> bool:
     return bool(info.get("url"))
 
 
-def _extract_once(url: str, client: Optional[str] = None) -> dict:
+def _extract_once(url: str, client: Optional[str] = None,
+                  proxy: Optional[str] = None) -> dict:
     yt_dlp = _load_yt_dlp()
-    opts = _base_opts(client)
+    opts = _base_opts(client, proxy)
     opts["skip_download"] = True
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -393,6 +592,9 @@ def map_extract_error(exc: Exception, url: str) -> ApiError:
         return exc
     text = str(exc).lower()
     platform = platform_name(url)
+    if any(k in text for k in ("proxy", "407", "tunnel", "socks")):
+        return ApiError(503, "proxy_unavailable",
+                        "The download route is unavailable right now. Please try again.")
     if "drm" in text:
         return ApiError(422, "drm_protected",
                         "This media is DRM-protected and cannot be downloaded.")
@@ -439,26 +641,43 @@ def map_extract_error(exc: Exception, url: str) -> ApiError:
                     "Check the link is public and try again.")
 
 
+def _is_blocked_error(exc: Exception, url: str) -> bool:
+    return map_extract_error(exc, url).code in (
+        "platform_blocked", "proxy_unavailable", "upstream_timeout")
+
+
 def extract_info(url: str) -> dict:
-    """Info extract; YouTube tries default -> ios_producer -> android_vr."""
-    if not _is_youtube(url):
-        try:
-            return _extract_once(url)
-        except ApiError:
-            raise
-        except Exception as exc:
-            raise map_extract_error(exc, url) from exc
+    """Info extract; direct first, then (opt-in) proxy rotation on IP-block.
+
+    YouTube direct tries default -> ios_producer -> android_vr. Only if the
+    server IP looks blocked and USE_PROXY_ROTATION=1, up to
+    PROXY_MAX_RETRIES public proxies are tried (default client)."""
+    clients: list[Optional[str]] = (
+        list(YOUTUBE_CLIENTS) if _is_youtube(url) else [None])
     last_error: Optional[Exception] = None
-    for client in YOUTUBE_CLIENTS:
+    for client in clients:
         try:
             return _extract_once(url, client)
-        except Exception as exc:  # bot-block / format / network: next client
+        except Exception as exc:
             last_error = exc
             if map_extract_error(exc, url).code in _TERMINAL_CODES:
-                break
+                raise map_extract_error(exc, url) from exc
     assert last_error is not None
+    if settings.use_proxy_rotation and _is_blocked_error(last_error, url):
+        tried: set = set()
+        for _ in range(settings.proxy_max_retries):
+            proxy = proxy_pool.next_proxy(exclude=tried)
+            if not proxy:
+                break
+            tried.add(proxy)
+            try:
+                return _extract_once(url, clients[0], proxy)
+            except Exception as exc:
+                last_error = exc
+                proxy_pool.mark_bad(proxy)
+                if map_extract_error(exc, url).code in _TERMINAL_CODES:
+                    break
     raise map_extract_error(last_error, url)
-
 
 def _format_summary(fmt: dict) -> dict:
     # Portrait reels are e.g. 720x1280: quality height is the short side.
@@ -718,7 +937,8 @@ def _find_output(out_dir: Path) -> Optional[Path]:
     return candidates[0]
 
 
-def _download_once(job: Job, client: Optional[str]) -> dict:
+def _download_once(job: Job, client: Optional[str],
+                   proxy: Optional[str] = None) -> dict:
     """One full download attempt (probe -> download -> merge/extract)."""
     yt_dlp = _load_yt_dlp()
     if shutil.which("ffmpeg") is None:
@@ -728,7 +948,7 @@ def _download_once(job: Job, client: Optional[str]) -> dict:
     out_dir = _job_dir(job.id)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    info = _extract_once(job.url, client)
+    info = _extract_once(job.url, client, proxy)
     _check_duration(info)
     if job.cancel_event.is_set():
         raise _Cancelled()
@@ -737,7 +957,7 @@ def _download_once(job: Job, client: Optional[str]) -> dict:
     job.duration = info.get("duration") or job.duration
     job.touch()
 
-    opts = _base_opts(client)
+    opts = _base_opts(client, proxy)
     opts.update({
         "outtmpl": str(out_dir / "download.%(ext)s"),
         "max_filesize": settings.max_file_size_bytes,
@@ -848,9 +1068,17 @@ def run_job(job: Job) -> None:
         list(YOUTUBE_CLIENTS) if _is_youtube(job.url) else [None]
     )
     last_error: Optional[Exception] = None
-    for client in clients:
+    attempts: list[tuple[Optional[str], Optional[str]]] = [
+        (client, None) for client in clients]
+    tried_proxies: set = set()
+    attempt_index = 0
+    while attempt_index < len(attempts):
+        client, proxy = attempts[attempt_index]
+        attempt_index += 1
+        job.progress = 0.0
+        job.status = "downloading"
         try:
-            result = _download_once(job, client)
+            result = _download_once(job, client, proxy)
         except _Cancelled:
             job.status = "cancelled"
             job.touch()
@@ -864,8 +1092,19 @@ def run_job(job: Job) -> None:
                 job.status = "cancelled"
                 job.touch()
                 return
+            if proxy:
+                proxy_pool.mark_bad(proxy)
             if map_extract_error(exc, job.url).code in _TERMINAL_CODES:
                 break
+            # Direct attempts exhausted + IP-blocked -> queue proxy retries.
+            if (attempt_index >= len(attempts)
+                    and settings.use_proxy_rotation
+                    and _is_blocked_error(exc, job.url)
+                    and len(tried_proxies) < settings.proxy_max_retries):
+                next_proxy = proxy_pool.next_proxy(exclude=tried_proxies)
+                if next_proxy:
+                    tried_proxies.add(next_proxy)
+                    attempts.append((clients[0], next_proxy))
             continue
         job.file_path = result["file_path"]
         job.file_name = result["file_name"]
@@ -1111,6 +1350,7 @@ async def health() -> dict:
         "conversion_available": ffmpeg_available,
         "worker_available": True,
         "jobs": store.count(),
+        **proxy_pool.status(),
         "endpoints": [
             "GET /api/health", "POST /api/info", "POST /api/jobs",
             "GET /api/jobs", "GET /api/jobs/{id}",

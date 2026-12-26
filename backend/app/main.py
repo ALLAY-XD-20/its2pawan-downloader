@@ -1,4 +1,4 @@
-"""Its2Pawan Downloader — FastAPI backend.
+"""Media Explorer Downloader — FastAPI backend.
 
 Run from backend/:  uvicorn app.main:app --host 0.0.0.0 --port 8000
 Contract for the frontend and the download worker: ../API_CONTRACT.md
