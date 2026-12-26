@@ -1,3 +1,5 @@
+![Media Explorer Downloader](frontend/assets/og-cover.png)
+
 # Media Explorer Downloader
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
