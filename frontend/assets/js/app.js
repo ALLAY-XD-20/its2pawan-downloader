@@ -713,7 +713,7 @@
     }
     if (controller) init.signal = controller.signal;
 
-    return fetch(apiUrl(path), init).then(function (response) {
+    return fetch((options.base || API_BASE) + path, init).then(function (response) {
       if (timer) window.clearTimeout(timer);
       return response.text().then(function (text) {
         var data = null;
@@ -964,6 +964,13 @@
   function fetchInfo(url) {
     setFetching(true);
     return apiFetch("/info", { method: "POST", body: { url: url } })
+      .catch(function (err) {
+        // Auto-fallback: Lite fail ho to System Core se ek baar retry.
+        if (SERVER_MODE !== "lite") throw err;
+        toast("Lite fail ho gaya, System Core use ho raha hai.", "info");
+        return apiFetch("/info", { method: "POST", body: { url: url }, base: BUILTIN_API_BASE })
+          .then(function (info) { applyServerMode("full"); return info; });
+      })
       .then(function (info) {
         setFetching(false);
         showMedia(info || {}, url);

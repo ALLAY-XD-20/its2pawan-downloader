@@ -107,7 +107,7 @@ def test_docs_mention_personal_menu_and_backend_install():
 def test_asset_version_bumped():
     index = _read("index.html")
     versions = set(re.findall(r"\?v=([0-9-]+)", index))
-    assert versions == {"20261226-9"}
+    assert versions == {"20261226-10"}
 
 
 def test_server_mode_selector_system_core_lite_only():
@@ -143,3 +143,11 @@ def test_lite_health_check_not_stuck_on_checking():
     # Lite mode is trusted even if the payload mode field is missing,
     # so worker_available=false does not mark Lite offline.
     assert 'modeAtStart === "lite" ||' in app
+
+
+def test_lite_fetch_auto_fallback_system_core():
+    app = _read("assets", "js", "app.js")
+    assert 'SERVER_MODE !== "lite"' in app
+    assert "Lite fail ho gaya, System Core use ho raha hai." in app
+    assert "base: BUILTIN_API_BASE" in app
+    assert 'applyServerMode("full")' in app
