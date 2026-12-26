@@ -1,0 +1,18 @@
+# Keep the backend image small and secret-free.
+.git
+.github
+.env
+.env.*
+!.env.example
+cookies.txt
+downloads/
+backend/downloads/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.vercel/
+*.log
+*.md
+!README.md

@@ -1,0 +1,80 @@
+# =============================================================================
+# Its2Pawan Downloader — backend only (API service)
+# =============================================================================
+# The frontend is static and deploys separately (e.g. Vercel, see
+# vercel.json). This compose file runs ONLY the backend, because yt-dlp
+# needs a long-running process, ffmpeg, and a persistent downloads volume —
+# none of which Vercel serverless provides reliably.
+# Run this on a VPS / Render / Railway / Fly.io, or locally for dev.
+#
+# Usage:  cp .env.example .env   (edit values)
+#         docker compose up --build -d
+#         docker compose logs -f api
+# =============================================================================
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: its2pawan-downloader-api:latest
+    container_name: its2pawan-downloader-api
+    restart: unless-stopped
+    ports:
+      # Host port is configurable via PORT in .env; container always
+      # listens on the same value because PORT is passed through below.
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "${PORT:-8000}"
+      DOWNLOAD_DIR: "/app/downloads"
+      # Entrypoint module; override in .env if backend layout differs,
+      # current entrypoint: backend/app/main.py exposing `app`
+      APP_MODULE: "${APP_MODULE:-backend.app.main:app}"
+      # Comma-separated list of allowed frontend origins.
+      # In production set this to your Vercel domain, e.g.
+      # CORS_ORIGINS=https://your-app.vercel.app
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5500,http://127.0.0.1:5500,http://localhost:8000}"
+      MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB:-500}"
+      MAX_DURATION_SECONDS: "${MAX_DURATION_SECONDS:-7200}"
+      RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-30}"
+      RATE_LIMIT_WINDOW_SECONDS: "${RATE_LIMIT_WINDOW_SECONDS:-60}"
+    env_file:
+      # Optional: compose still starts without a .env file (defaults above).
+      - path: .env
+        required: false
+    volumes:
+      # Downloaded files survive container restarts/rebuilds.
+      - downloads:/app/downloads
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |-
+          import os, urllib.request, sys
+          p = os.environ.get('PORT', '8000')
+          ok = False
+          for r in ('/api/health', '/health', '/'):
+              try:
+                  urllib.request.urlopen(f'http://127.0.0.1:{p}' + r, timeout=4)
+                  ok = True
+                  break
+              except Exception:
+                  pass
+          sys.exit(0 if ok else 1)
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # yt-dlp/ffmpeg merges can be CPU- and memory-hungry; uncomment to cap
+    # resources on small VPS instances.
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: "1.0"
+    #       memory: 1G
+
+volumes:
+  downloads:
+    name: its2pawan-downloader-downloads

@@ -1,0 +1,44 @@
+# --- Secrets / local config (examples ARE committed) ---
+.env
+.env.*
+!.env.example
+# NOTE: frontend/assets/js/config.js is committed source (default apiBase "/api")
+# and must NOT be ignored, or the deployed frontend loses its config.
+cookies.txt
+*.cookies.txt
+
+# --- Downloaded media (runtime output, never source) ---
+downloads/
+backend/downloads/
+*.part
+*.ytdl
+*.temp
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# --- Node / frontend tooling ---
+node_modules/
+.npm/
+.vercel/
+.next/
+out/
+
+# --- Logs / OS / editors ---
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
