@@ -37,11 +37,5 @@
     }
   ],
   "outputDirectory": "frontend",
-  "rewrites": [
-    {
-      "destination": "/api-docs.html",
-      "source": "/api/docs"
-    }
-  ],
   "trailingSlash": false
 }
