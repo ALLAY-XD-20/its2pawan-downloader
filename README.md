@@ -4,7 +4,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/yt--dlp-engine-FF0000?style=flat-square&logo=youtube&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-frontend%20only-000000?style=flat-square&logo=vercel&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-lite%20mode-000000?style=flat-square&logo=vercel&logoColor=white)
 ![No Ads](https://img.shields.io/badge/Ads-none-success?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-pytest%20%2B%20mocked%20yt--dlp-blue?style=flat-square&logo=pytest&logoColor=white)
 
@@ -17,15 +17,25 @@ download buttons, no redirect chains.
 
 Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
 
-> **Deploy truth, up front:** the static frontend deploys to **Vercel**, but the
-> download backend does **not** run reliably on Vercel serverless (see
-> [Why the backend cannot live on Vercel](#why-the-backend-cannot-live-on-vercel)).
-> Run the backend with Docker on a VPS, Render, Railway or Fly.io, then point
-> the frontend at it. This README shows exactly how.
+> **Deploy truth, up front:** there are two modes. **Vercel lite mode** runs
+> the black-theme frontend plus small Python serverless functions (`api/`) on
+> Vercel: link preview (`POST /api/info`) and a direct-format download
+> redirect (`GET /api/download`) are attempted there, with real limits — no
+> job queue, no stream merging, and no MP3 conversion (audio stays in the
+> source's native format). **Docker full mode** runs the FastAPI backend with
+> the background queue, ffmpeg merging and true MP3 extraction on a VPS,
+> Render, Railway or Fly.io. See
+> [Deployment: Vercel lite mode vs Docker full mode](#deployment-vercel-lite-mode-vs-docker-full-mode).
 
 ## Features
 
-- **No ads, no popups, no fake buttons.** One page, one job.
+- **No ads, no popups, no fake buttons.** One page, one job, in a pure
+  black theme (near-black background, white text, hairline borders).
+- **Two run modes** — Vercel lite mode (serverless preview + direct download
+  redirect, honest limits below) and Docker full mode (background queue,
+  ffmpeg merge, true MP3). The page works against either.
+- **API docs page** at [`/api/docs`](#api-documentation) on the deployed site,
+  documenting every endpoint, parameter and error shape.
 - **Preview before download** — title, uploader, thumbnail, duration and the
   real format list from the source (`POST /api/info`).
 - **Quality choice** — `best`, `1080p`, `720p`, `480p`, `360p`, or a specific
@@ -45,7 +55,8 @@ Built by **Pawan Kumar (Its2Pawan) — Vibe Coder**.
 - **Rate limiting** per IP, duration and file-size caps, and automatic expiry
   cleanup of finished files.
 - **Tested without network** — pytest contract tests mock yt-dlp, so CI never
-  downloads real media.
+  downloads real media. The Vercel lite helpers have their own mocked unit
+  tests in `tests/test_vercel_api.py`.
 
 ## Supported sites
 
@@ -70,16 +81,22 @@ error. See [Legal and copyright](#legal-and-copyright).
 
 ## Architecture
 
+The diagram below is Docker full mode. In Vercel lite mode the same frontend
+calls the serverless functions in `api/` (`health.py`, `info.py`,
+`download.py`) on the same origin instead: preview is extracted on the spot
+and the download is a redirect to a direct source format — there is no
+worker, queue or stored file.
+
 ```text
 +---------------------+        HTTPS         +------------------------------+
-|  Browser            | -------------------> |  Frontend (static)           |
+|  Browser            | -------------------> |  Frontend (static, black)    |
 |  paste link, pick   |   /api/info          |  frontend/  ->  Vercel       |
 |  quality, poll job  |   /api/jobs          |  HTML + CSS + vanilla JS     |
 +----------+----------+   /api/jobs/{id}     +---------------+--------------+
            |              /api/jobs/{id}/file                |
            |                                                 | apiBase in
-           |            direct API URL (recommended)         | assets/js/config.js
-           |            or Vercel /api/* rewrite proxy       | or vercel.json rewrite
+           |            apiBase = Docker backend URL          | assets/js/config.js
+           |            (lite mode: same-origin api/*.py)     | (default "/api")     
            v                                                 v
 +--------------------------------------------------------------------------+
 |  Backend (Docker)  ->  VPS / Render / Railway / Fly.io                   |
@@ -107,7 +124,7 @@ Request flow:
 4. When `status` is `done`, `download_url` points to
    `GET /api/jobs/{id}/file`, which streams the file as an attachment.
 
-### Quality and MP3
+### Quality and MP3 (Docker full mode)
 
 | `quality` value | What the worker fetches |
 |---|---|
@@ -120,7 +137,7 @@ Actual availability depends on the source: a 480p upload has no 1080p stream,
 and some sites serve a single combined file. `MAX_DURATION_SECONDS` and
 `MAX_FILE_SIZE_MB` caps still apply to every job.
 
-### Queue behaviour
+### Queue behaviour (Docker full mode)
 
 - Jobs are processed by a fixed worker pool
   (`MAX_CONCURRENT_DOWNLOADS`, default `2`). Additional jobs stay `queued`.
@@ -155,8 +172,8 @@ python3 -m http.server 5500 --directory frontend
 ```
 
 For split local dev, set `apiBase` in `frontend/assets/js/config.js` to
-`"http://localhost:8000/api"` (the default `"/api"` assumes same-origin or the
-Vercel proxy), and make sure `CORS_ORIGINS` includes `http://localhost:5500`.
+"http://localhost:8000/api"` (the default `"/api"` assumes the same-origin
+Vercel lite functions), and make sure `CORS_ORIGINS` includes `http://localhost:5500`.
 Helper scripts are also provided: `./scripts/run-local.sh` and
 `./scripts/run-docker.sh`.
 
@@ -213,6 +230,31 @@ curl http://localhost:8000/api/health
 {"status":"ok","version":"1.0.0","yt_dlp_available":true,
  "worker_available":true,"jobs":3,"time":"2026-12-26T01:50:00+00:00"}
 ```
+
+In Vercel lite mode `GET /api/health` answers from `api/health.py` with
+`"mode": "vercel-lite"`, `"ffmpeg_available": false`,
+`"conversion_available": false` and `"worker_available": false`, so clients
+can tell the two modes apart. The human-readable reference for all of this
+is served by the site itself at `GET /api/docs`
+(`frontend/api-docs.html`, rewritten in `vercel.json`).
+
+### `GET /api/download` — direct download redirect (Vercel lite mode)
+
+```bash
+curl -I "https://your-app.vercel.app/api/download?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DVIDEO_ID&quality=720"
+```
+
+Lite mode only. `quality` is `144`, `240`, `360`, `480`, `720`, `1080` or
+`mp3-128`, `mp3-192`, `mp3-320` (default `720`). On success the function
+answers `302` to the best direct format URL from the source: for video the
+best progressive (video + audio) file at or below the requested height,
+because there is no ffmpeg on Vercel to merge separate streams. For
+`mp3-*` qualities it redirects to the best native audio near that bitrate —
+it is **not** converted to MP3 and may arrive as m4a, webm or opus (the
+`X-Its2Pawan-Audio: native-format-no-mp3-conversion` response header says so
+plainly). Errors are clean JSON (`{"error": "...", "code": "..."}`), never a
+raw 502. In Docker full mode use `POST /api/jobs` instead, which queues the
+download, merges streams and converts real MP3 files.
 
 ### `POST /api/info` — preview metadata and formats
 
@@ -310,31 +352,81 @@ the worker stops and discards partials.
   `169.254.169.254` cloud metadata endpoints
 - per-IP rate limit on `/api/*` (health excluded), `429` with `Retry-After`
 
-## Deployment
+## Deployment: Vercel lite mode vs Docker full mode
 
-### Why the backend cannot live on Vercel
+### The two modes, honestly
 
-This is the part most downloader tutorials skip, so here it is plainly:
-**yt-dlp is not reliable on Vercel serverless functions.**
+**Vercel lite mode** is what a plain Vercel deploy gives you: the static
+black-theme frontend plus the Python serverless functions in `api/`
+(`health.py`, `info.py`, `download.py`, dependencies in the root
+`requirements.txt`, `maxDuration: 30` in `vercel.json`). It tries to do two
+things on the spot, inside one short serverless invocation:
 
-- **Short execution limits** — a real download plus an ffmpeg merge routinely
-  takes longer than a serverless invocation is allowed to run.
-- **Ephemeral, read-only filesystem** — only `/tmp` is writable and it is wiped
-  between invocations, so there is nowhere durable to put a finished file or
-  a job queue.
-- **No persistent volume** — the downloads folder and in-memory job store
-  cannot survive across invocations or instances.
-- **No ffmpeg by default** — merging separate audio/video streams and MP3
-  extraction need it.
+- `POST /api/info` — fetch title, thumbnail and format list for a public link.
+- `GET /api/download` — redirect the browser to a direct source format
+  (best progressive video at or below the chosen height, or best native
+  audio for the `mp3-*` qualities).
 
-So the supported split is:
+Its limits are real and are not hidden anywhere in the UI or API:
+
+- **No job queue.** Nothing runs in the background; every request must
+  finish inside the serverless time limit, and nothing is stored.
+- **No merging.** Separate video-only and audio-only streams cannot be
+  combined (no ffmpeg), so high qualities that only exist as split streams
+  fall back to the best progressive file, which is often 360p/720p.
+- **No MP3 conversion.** `mp3-128/192/320` selects native audio near that
+  bitrate; the file may be m4a, webm or opus, not an MP3.
+- **Platform bot-checks can block it.** Serverless egress IPs are shared and
+  datacenter ranges are frequently challenged: YouTube in particular may
+  answer "sign in to confirm you are not a bot", and Instagram/Facebook may
+  demand login. Lite mode has no cookies and no bypass of any kind, so such
+  links fail with a clean `503 platform_blocked` message instead of a file.
+  The same link may work in Docker full mode from a different IP, or not at
+  all if the platform insists on login — private, login-walled and
+  DRM-protected media is never bypassed in either mode.
+
+**Docker full mode** is the complete product: the FastAPI backend
+(`backend/`) with the background worker queue, progress polling, ffmpeg
+merging of split streams, true MP3 extraction, file expiry cleanup and the
+`/api/jobs` endpoints. It needs a long-running container with a writable
+downloads volume, which is why it runs on a VPS, Render, Railway or Fly.io
+rather than Vercel serverless (short execution limits, ephemeral read-only
+filesystem, no persistent volume, no ffmpeg by default).
 
 ```text
-Frontend (static, frontend/)  ->  Vercel
-Backend  (Docker, Dockerfile) ->  VPS / Render / Railway / Fly.io
+Vercel lite mode:  frontend/ + api/*.py        ->  Vercel (one deploy)
+Docker full mode:  frontend/ -> Vercel, backend (Dockerfile) -> VPS / Render / Railway / Fly.io
 ```
 
-### 1. Deploy the backend (pick one)
+### 1. Deploy Vercel lite mode
+
+`vercel.json` already sets `outputDirectory: frontend`, clean URLs,
+security headers, long-lived caching for `/assets/*`, the `/api/docs`
+rewrite to `frontend/api-docs.html`, and `api/*.py` functions with
+`maxDuration: 30`. The root `requirements.txt` installs yt-dlp for the
+functions; keep it current, because extractor fixes ship in yt-dlp
+releases.
+
+1. Import the repo in Vercel (framework preset: Other / static). No build
+   command is needed; the Python functions in `api/` are detected
+   automatically.
+2. Keep `apiBase: "/api"` in `frontend/assets/js/config.js` so the page
+   calls the same-origin lite functions.
+3. Redeploy and verify `GET /api/health` returns `"mode": "vercel-lite"`,
+   then open `/api/docs` and test `POST /api/info` with a public link of
+   your own content. If YouTube answers with a bot-check error, that is the
+   known lite-mode limit above, not a broken deploy.
+
+**Fork sync note.** The live frontend deployment tracks a fork of this
+repository (the ALLAY-XD-20 fork), not necessarily this repo's latest
+commit. After pushing changes here, sync the fork (GitHub: fork page ->
+Sync fork -> Update branch) and let Vercel redeploy, or trigger a redeploy
+from the Vercel dashboard; otherwise the live site keeps serving the older
+frontend and `api/` functions even though this repo is up to date. The same
+applies in reverse: check which repo and branch the Vercel project is
+connected to before debugging a "my change is not live" report.
+
+### 2. Deploy the Docker backend (full mode, pick one)
 
 All options run the same `Dockerfile`. Set at minimum
 `CORS_ORIGINS=https://your-app.vercel.app` and give `DOWNLOAD_DIR` persistent
@@ -370,33 +462,22 @@ then `fly volumes create downloads` and mount it at `/app/downloads` in
 `fly deploy`. Keep a single machine running: the job store is in-memory, so
 multiple machines would each see different jobs.
 
-### 2. Deploy the frontend to Vercel
+### 3. Point the frontend at the Docker backend
 
-`vercel.json` already sets `outputDirectory: frontend`, clean URLs, security
-headers and long-lived caching for `/assets/*`.
+Set in `frontend/assets/js/config.js`:
 
-1. Import the repo in Vercel (framework preset: Other / static). No build
-   command is needed.
-2. Connect frontend to backend, one of two ways:
+```js
+window.APP_CONFIG = { apiBase: "https://api.your-domain.com/api", ... };
+```
 
-   **Option A — direct API URL (recommended, best for large files).** Set in
-   `frontend/assets/js/config.js`:
-
-   ```js
-   window.APP_CONFIG = { apiBase: "https://api.your-domain.com/api", ... };
-   ```
-
-   and add your Vercel origin to the backend's `CORS_ORIGINS`.
-
-   **Option B — same-origin proxy.** Keep `apiBase: "/api"` and replace
-   `YOUR-BACKEND.example.com` in the `vercel.json` rewrites with your real
-   backend host, so Vercel proxies `/api/*` to it (no CORS needed). Note that
-   proxied downloads pass through Vercel, so very large files are still
-   better served direct via Option A.
-
-3. Redeploy, open the site, and verify `GET /api/health` (via your chosen
-   route) returns `"status":"ok"` and `"worker_available":true` before
-   testing a real download of your own content.
+and add your Vercel origin to the backend's `CORS_ORIGINS`. This switches
+the page from lite mode to the full queue/merge/MP3 backend; the `/api/docs`
+page stays available either way. Do not add a blanket `/api/*` rewrite in
+`vercel.json` pointing at a placeholder host: it would shadow the lite
+functions and the `/api/docs` rewrite. Redeploy (syncing the fork first if
+that is what Vercel tracks, per the note above), then verify
+`GET /api/health` returns `"worker_available": true` before testing a real
+download of your own content.
 
 ### Production checklist
 
@@ -417,7 +498,10 @@ headers and long-lived caching for `/assets/*`.
   `/api/jobs`, and the worker re-validates before downloading.
 - No DRM circumvention, no login automation, no cookie extraction from
   browsers, no bot-check bypass. The only cookie support is an optional
-  operator-owned `YTDLP_COOKIES_FILE` set via environment.
+  operator-owned `YTDLP_COOKIES_FILE` set via environment, and only in
+  Docker full mode; the Vercel lite functions use no cookies at all. The
+  lite download redirect re-validates its target host, so a source cannot
+  bounce the browser to a private or metadata address.
 - Format metadata returned to clients has stream URLs stripped; finished
   files are served only from inside `DOWNLOAD_DIR` (path-traversal guard),
   and server paths are never exposed in job objects.
@@ -444,12 +528,26 @@ job create/status/list/file-not-ready/delete, `audio` (MP3) quality,
 API and unit level. If the backend is not built yet, API tests skip with a
 clear reason instead of erroring.
 
+`tests/test_vercel_api.py` covers the Vercel lite functions the same way:
+the pure helpers of `api/health.py`, `api/info.py` and `api/download.py`
+(`health_payload`, `validate_url`, `platform_name`, `map_extract_error`,
+`info_payload`, `parse_quality`, `pick_video_format`, `pick_audio_format`,
+redirect-target guard, rate limiter) against mocked data, including the
+bot-check error mapping and the no-stream-URL-leak rule for info payloads.
+No test performs a real extraction or download.
+
 ## Project structure
 
 ```text
 its2pawan-downloader/
-|-- frontend/                  static site (Vercel)
+|-- api/                       Vercel lite serverless functions
+|   |-- health.py              GET /api/health (mode: vercel-lite)
+|   |-- info.py                POST /api/info (extract only, no download)
+|   `-- download.py            GET /api/download (direct-format redirect)
+|-- requirements.txt           yt-dlp for the api/ functions (Vercel)
+|-- frontend/                  static black-theme site (Vercel)
 |   |-- index.html
+|   |-- api-docs.html          served at /api/docs (vercel.json rewrite)
 |   |-- config.example.js      documented runtime config shape
 |   `-- assets/
 |       |-- css/style.css
@@ -468,10 +566,11 @@ its2pawan-downloader/
 |       |-- jobs.py            in-memory job store
 |       |-- worker.py          background queue / worker pool
 |       `-- downloader.py      yt-dlp engine + ffmpeg merge/MP3
-|-- tests/                     pytest contract tests (mocked yt-dlp)
+|-- tests/                     pytest tests (mocked yt-dlp; incl.
+|                              test_vercel_api.py for the lite functions)
 |-- Dockerfile                 backend image (includes ffmpeg)
 |-- docker-compose.yml         backend service + downloads volume
-|-- vercel.json                frontend hosting + optional /api proxy
+|-- vercel.json                frontend hosting, api/ functions, /api/docs
 |-- .env.example               every backend env var, documented
 `-- scripts/                   run-local.sh, run-docker.sh
 ```
@@ -486,7 +585,10 @@ its2pawan-downloader/
 | `422 Could not read this link` | Private/login-walled/DRM media, removed video, or yt-dlp needs an update — rebuild the image. |
 | `429 Too many requests` | Per-IP rate limit; wait for `Retry-After` or raise `RATE_LIMIT_REQUESTS`. |
 | `409 File is not ready` | Job not `done` yet — keep polling `GET /api/jobs/{id}`. |
-| Download works locally, times out on Vercel | Backend deployed to Vercel serverless. Move it to Docker on a VPS/Render/Railway/Fly.io (see above). |
+| Download works locally, fails or is limited on Vercel | Expected lite-mode limits: no queue/merge/MP3 conversion on serverless. Use Docker full mode for those (see Deployment). |
+| `503 platform_blocked` / "not a bot" on Vercel | The platform (often YouTube) is bot-checking the serverless IP or demanding login. No cookies or bypass exist in lite mode; try another public link, retry later, or use the Docker backend from a different IP. |
+| Audio file is m4a/webm, not MP3, on Vercel | Lite mode cannot convert audio (no ffmpeg); `mp3-*` picks native audio near that bitrate. True MP3 needs Docker full mode. |
+| Live site does not show the latest change | Vercel tracks the fork: sync the fork and redeploy (see the fork sync note in Deployment). |
 | MP3/merge fails locally | `ffmpeg` not on PATH. Install it, or use the Docker image which includes it. |
 | Files vanish after redeploy | `DOWNLOAD_DIR` not on a persistent volume on your platform. |
 

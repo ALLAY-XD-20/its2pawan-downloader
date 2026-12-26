@@ -8,6 +8,8 @@
  *   GET    {base}/jobs/{id}                              -> job (status: queued | downloading | processing | done | error)
  *   GET    {base}/jobs/{id}/file                         -> the finished file
  *   DELETE {base}/jobs/{id}                              -> removes the job
+ *   GET    {base}/health                                 -> { status, mode?, vercel_lite? }
+ *   GET    {base}/download?url=..&quality=720|mp3-192    -> direct file (vercel-lite mode only)
  *
  * Base resolution order: localStorage override (Settings panel)
  *   > window.APP_CONFIG.apiBase (assets/js/config.js) > "/api".
@@ -41,7 +43,8 @@
     downloading: "Downloading",
     processing: "Processing",
     done: "Done",
-    error: "Failed"
+    error: "Failed",
+    direct: "Direct download"
   };
 
   /* Inline SVG platform marks (simplified, drawn for this UI). */
@@ -67,61 +70,51 @@
   var PLATFORMS = [
     {
       id: "youtube", name: "YouTube", tagline: "Videos & Shorts",
-      color: "linear-gradient(140deg,#ff3b30,#c40000)",
       hosts: ["youtube.com", "youtu.be", "youtube-nocookie.com", "music.youtube.com"],
-      icon: svgIcon('<rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="currentColor" stroke="none"/><path d="m10.2 9.3 4.8 2.7-4.8 2.7z" fill="#c40000"/>', true)
+      icon: svgIcon('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10.2 9.3 4.8 2.7-4.8 2.7z" fill="currentColor" stroke="none"/>')
     },
     {
       id: "instagram", name: "Instagram", tagline: "Reels & posts",
-      color: "linear-gradient(140deg,#f9a826,#e1306c 55%,#833ab4)",
       hosts: ["instagram.com", "instagr.am"],
       icon: svgIcon('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.2 6.8h.01"/>')
     },
     {
       id: "tiktok", name: "TikTok", tagline: "Short videos",
-      color: "linear-gradient(140deg,#25f4ee,#161823 55%,#fe2c55)",
       hosts: ["tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
       icon: svgIcon('<path d="M9 18.5a3.5 3.5 0 1 1-3.5-3.5c.3 0 .7 0 1 .1"/><path d="M9 18.5V5l10-2v11.5"/><circle cx="15.5" cy="14.5" r="3.5"/>')
     },
     {
       id: "x", name: "X (Twitter)", tagline: "Posts & clips",
-      color: "linear-gradient(140deg,#3a3f4b,#000)",
       hosts: ["x.com", "twitter.com", "mobile.twitter.com"],
       icon: svgIcon('<path d="M4 4l16 16M20 4L4 20" stroke-width="2.8"/>')
     },
     {
       id: "facebook", name: "Facebook", tagline: "Videos & Reels",
-      color: "linear-gradient(140deg,#2d9bf0,#0b5ed7)",
       hosts: ["facebook.com", "fb.watch", "fb.com", "m.facebook.com"],
       icon: svgIcon('<path d="M14.5 8.5H17V4.5h-2.5C12 4.5 10 6.5 10 9v2.5H7.5v4H10V21h4.5v-5.5h2.6l.9-4h-3.5V9c0-.3.2-.5.5-.5z"/>', true)
     },
     {
       id: "vimeo", name: "Vimeo", tagline: "Creator videos",
-      color: "linear-gradient(140deg,#35b6e8,#0f7ea8)",
       hosts: ["vimeo.com", "player.vimeo.com"],
       icon: svgIcon('<path d="M4 5l6 14h3L19 5h-3.4L11.6 15 8.2 5z"/>', true)
     },
     {
       id: "twitch", name: "Twitch", tagline: "Clips & VODs",
-      color: "linear-gradient(140deg,#a970ff,#5c16c5)",
       hosts: ["twitch.tv", "clips.twitch.tv"],
       icon: svgIcon('<path d="M5 3h16v11l-4.5 4.5H12L9.5 21H6v-2.5H4z"/><path d="M10 8v5M15.5 8v5"/>')
     },
     {
       id: "soundcloud", name: "SoundCloud", tagline: "Audio tracks",
-      color: "linear-gradient(140deg,#ff9a3c,#f50)",
       hosts: ["soundcloud.com", "on.soundcloud.com"],
       icon: svgIcon('<path d="M3 15v-3M6.5 17V9M10 18V7"/><path d="M13 18h5.5a3.5 3.5 0 0 0 .6-6.9A5.5 5.5 0 0 0 13 9.6z"/>')
     },
     {
       id: "reddit", name: "Reddit", tagline: "Posts & videos",
-      color: "linear-gradient(140deg,#ff7a45,#e03d00)",
       hosts: ["reddit.com", "redd.it", "old.reddit.com"],
       icon: svgIcon('<circle cx="12" cy="13.5" r="7"/><circle cx="9" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1" fill="currentColor" stroke="none"/><path d="M9 16.5c.9.8 5.1.8 6 0"/><path d="M12 6.5 14 3.5l3 .8"/><circle cx="17.8" cy="4.4" r="1.4"/>')
     },
     {
       id: "generic", name: "Direct link", tagline: "MP4 / media URL",
-      color: "linear-gradient(140deg,#7c5cff,#00c2ff)",
       hosts: [],
       icon: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')
     }
@@ -134,6 +127,10 @@
   var els = {
     settingsToggle: $("settingsToggle"),
     settingsPanel: $("settingsPanel"),
+    settingsClose: $("settingsClose"),
+    backendStatus: $("backendStatus"),
+    backendStatusText: $("backendStatusText"),
+    apiDocsLinks: document.querySelectorAll(".api-docs-link"),
     settingsForm: $("settingsForm"),
     apiBaseInput: $("apiBaseInput"),
     apiBaseReset: $("apiBaseReset"),
@@ -163,6 +160,7 @@
     audioChips: $("audioChips"),
     qualityNote: $("qualityNote"),
     addQueueBtn: $("addQueueBtn"),
+    addQueueLabel: $("addQueueLabel"),
     fetchAnotherBtn: $("fetchAnotherBtn"),
     jobList: $("jobList"),
     queueEmpty: $("queueEmpty"),
@@ -183,6 +181,7 @@
     selected: { quality: "720", format: "mp4", label: "720p MP4" },
     availableHeights: null, // null = unknown, all enabled
     jobs: new Map(),        // id -> entry
+    backend: { status: "checking", vercelLite: false, canDownload: false, checkedOnce: false },
     history: loadJson(LS_HISTORY, [])
   };
 
@@ -309,8 +308,166 @@
 
   function refreshSettingsUi() {
     var base = getApiBase();
-    els.apiBaseCurrent.textContent = base;
-    if (document.activeElement !== els.apiBaseInput) els.apiBaseInput.value = base;
+    var override = "";
+    try { override = window.localStorage.getItem(LS_API_BASE) || ""; } catch (err) { override = ""; }
+    // Default base is shown as text, never as a pre-filled/selected input
+    // value: the input stays empty and its placeholder explains the default.
+    els.apiBaseCurrent.textContent = base === "/api" ? "Built-in API (/api)" : base;
+    els.apiBaseInput.placeholder = base === "/api"
+      ? "Khali chhodo = Built-in API (/api)"
+      : "Khali chhodo = " + base;
+    if (document.activeElement !== els.apiBaseInput) {
+      els.apiBaseInput.value =
+        override.trim() && normalizeApiBase(override) !== "/api" ? base : "";
+    }
+    Array.prototype.forEach.call(els.apiDocsLinks, function (link) {
+      link.href = apiUrl("/docs");
+    });
+  }
+
+  /* ---------------- backend status ---------------- */
+
+  var OFFLINE_MSG = "Download server offline hai. Thodi der baad phir try karo.";
+
+  function setBackendStatus(status, vercelLite, canDownload) {
+    state.backend.status = status;
+    if (typeof vercelLite === "boolean") state.backend.vercelLite = vercelLite;
+    state.backend.canDownload = !!canDownload;
+    if (els.backendStatus) {
+      var pillClass = status === "online" ? "status-done"
+        : status === "offline" ? "status-error" : "status-queued";
+      els.backendStatus.className = "backend-status status-pill " + pillClass;
+    }
+    if (els.backendStatusText) {
+      els.backendStatusText.textContent =
+        status === "checking" ? "Server check ho raha hai..."
+        : status === "offline" ? "Download server offline hai"
+        : state.backend.vercelLite ? "Download server online hai (Lite mode)"
+        : "Download server online hai";
+    }
+    if (els.addQueueLabel) {
+      els.addQueueLabel.textContent =
+        status === "online" && state.backend.vercelLite ? "Direct download" : "Add to queue";
+    }
+  }
+
+  function markBackendOffline() {
+    setBackendStatus("offline", state.backend.vercelLite, false);
+  }
+
+  // Restored queue cards must not sit at fake "Queued 0%" when there is no
+  // queue to run them (offline, or lite mode): say so plainly, keep Retry.
+  function settleRestoredJobs(message) {
+    state.jobs.forEach(function (entry) {
+      if (entry.job.status === "done" || entry.job.status === "error") return;
+      stopPolling(entry);
+      entry.job = Object.assign({}, entry.job, { status: "error", error: message });
+      updateJobCard(entry);
+    });
+    persistJobs();
+  }
+
+  function checkBackendHealth() {
+    var firstCheck = !state.backend.checkedOnce;
+    setBackendStatus("checking", state.backend.vercelLite, false);
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller
+      ? window.setTimeout(function () { controller.abort(); }, 8000)
+      : null;
+    var init = { headers: { Accept: "application/json" }, cache: "no-store" };
+    if (controller) init.signal = controller.signal;
+
+    return fetch(apiUrl("/health"), init).then(function (response) {
+      if (timer) window.clearTimeout(timer);
+      return response.text().then(function (text) {
+        var data = null;
+        if (text) {
+          try { data = JSON.parse(text); } catch (err) { data = null; }
+        }
+        if (!response.ok || !data || typeof data !== "object") throw new Error("unhealthy");
+        if (data.status && !/^(ok|online|healthy)$/i.test(String(data.status))) {
+          throw new Error("unhealthy");
+        }
+        return data;
+      });
+    }).then(function (data) {
+      var mode = typeof data.mode === "string" ? data.mode.toLowerCase() : "";
+      var vercelLite =
+        mode === "vercel-lite" || mode === "vercel_lite" || mode === "lite" ||
+        data.vercel_lite === true || data.vercelLite === true;
+      state.backend.checkedOnce = true;
+      if (data.worker_available === false && !vercelLite) {
+        setBackendStatus("offline", false, false);
+        if (firstCheck) settleRestoredJobs(OFFLINE_MSG);
+      } else {
+        setBackendStatus("online", vercelLite, true);
+        if (firstCheck && vercelLite) {
+          settleRestoredJobs("Lite mode me queue nahi chalta. Video dobara fetch karke Direct download use karo.");
+        }
+      }
+      return state.backend;
+    }).catch(function () {
+      if (timer) window.clearTimeout(timer);
+      state.backend.checkedOnce = true;
+      markBackendOffline();
+      if (firstCheck) settleRestoredJobs(OFFLINE_MSG);
+      return state.backend;
+    });
+  }
+
+  // Resolves true only when a download may really start. Re-checks health
+  // once when the last known state was offline/checking, so a server that
+  // came back works without a page reload.
+  function ensureBackendForDownload() {
+    if (state.backend.canDownload) return Promise.resolve(true);
+    return checkBackendHealth().then(function (backend) { return backend.canDownload; });
+  }
+
+  /* ---------------- human error messages ---------------- */
+
+  // Raw transport text ("Request failed (502)", "Bad Gateway", ...) is never
+  // shown to the user. A real message from the API (platform block, login
+  // chahiye, ...) is shown as-is.
+  var RAW_ERROR_RE = /request failed|bad gateway|gateway time-?out|service unavailable|internal server error|^\s*\d{3}\b|\bhttp\s*\d{3}\b/i;
+
+  function cleanErrorMessage(message, fallback) {
+    var text = typeof message === "string" ? message.trim() : "";
+    text = text.replace(/\s*\(\d{3}\)\s*$/, "");
+    if (!text || RAW_ERROR_RE.test(text)) return fallback;
+    return text;
+  }
+
+  function humanErrorForStatus(status) {
+    if (status === 401 || status === 403) {
+      return "Is content ke liye login ya permission chahiye, isliye ye download nahi ho sakta.";
+    }
+    if (status === 404) return "Ye link ya job server par nahi mila.";
+    if (status === 429) return "Bahut zyada requests ho gayi hain. Thodi der ruk kar phir try karo.";
+    if (status === 400 || status === 422) {
+      return "Link check karo, server ne ye link accept nahi kiya.";
+    }
+    if (status === 502 || status === 503 || status === 504) return OFFLINE_MSG;
+    return "Kuch gadbad ho gayi. Thodi der baad phir try karo.";
+  }
+
+  function extractApiMessage(data) {
+    if (!data || typeof data !== "object") return "";
+    var candidates = [data.message, data.error, data.detail];
+    for (var i = 0; i < candidates.length; i += 1) {
+      var candidate = candidates[i];
+      if (typeof candidate === "string" && candidate.trim()) return candidate;
+      if (Array.isArray(candidate) && candidate.length) {
+        var first = candidate[0];
+        if (typeof first === "string" && first.trim()) return first;
+        if (first && typeof first.msg === "string") return first.msg;
+        if (first && typeof first.message === "string") return first.message;
+      }
+      if (candidate && typeof candidate === "object") {
+        if (typeof candidate.message === "string") return candidate.message;
+        if (typeof candidate.msg === "string") return candidate.msg;
+      }
+    }
+    return "";
   }
 
   /* ---------------- api calls ---------------- */
@@ -341,11 +498,13 @@
           try { data = JSON.parse(text); } catch (err) { data = null; }
         }
         if (!response.ok) {
-          var message =
-            (data && (data.error || data.message || data.detail)) ||
-            ("Request failed (" + response.status + ").");
-          var error = new Error(typeof message === "string" ? message : "Request failed (" + response.status + ").");
+          // Show the API's own human message (message/error/detail) when it
+          // sends one; never surface a raw status like "Request failed (502)".
+          var error = new Error(
+            cleanErrorMessage(extractApiMessage(data), humanErrorForStatus(response.status))
+          );
           error.status = response.status;
+          if (response.status === 502 || response.status === 504) markBackendOffline();
           throw error;
         }
         return data || {};
@@ -353,10 +512,11 @@
     }).catch(function (err) {
       if (timer) window.clearTimeout(timer);
       if (err && err.name === "AbortError") {
-        throw new Error("The server took too long to respond. Please try again.");
+        throw new Error("Server ne jawab dene me bahut der laga di. Thodi der baad phir try karo.");
       }
       if (err instanceof TypeError) {
-        throw new Error("Could not reach the API at " + getApiBase() + ". Check that the backend is running, or update the API base in Settings.");
+        markBackendOffline();
+        throw new Error(OFFLINE_MSG);
       }
       throw err;
     });
@@ -556,9 +716,11 @@
     els.factFormats.textContent = state.availableHeights
       ? state.availableHeights.slice().sort(function (a, b) { return a - b; }).map(function (h) { return h + "p"; }).join(", ")
       : "All qualities";
-    els.qualityNote.textContent = state.availableHeights
-      ? "Greyed-out qualities are not offered by this source."
-      : "Higher quality means a larger file.";
+    els.qualityNote.textContent = info.progressive_available === false
+      ? "Note: is source par video aur audio alag hain. Lite mode me video bina sound ke aa sakta hai, sound ke liye MP3/audio chuno."
+      : (state.availableHeights
+        ? "Greyed-out qualities are not offered by this source."
+        : "Higher quality means a larger file.");
 
     // Default to 720p when available, otherwise the best quality up to 720p,
     // otherwise the highest available. Keep an MP3 choice if already picked.
@@ -820,7 +982,7 @@
 
     var errorNode = card.querySelector('[data-role="error"]');
     if (status === "error") {
-      errorNode.textContent = job.error || "This download failed on the server. You can retry it below.";
+      errorNode.textContent = cleanErrorMessage(job.error, "Ye download server par fail ho gaya. Neeche Retry dabakar phir try karo.");
       errorNode.hidden = false;
     } else {
       errorNode.hidden = true;
@@ -891,7 +1053,7 @@
           if (entry.pollFailures >= 8) {
             entry.job = Object.assign({}, entry.job, {
               status: "error",
-              error: "Lost contact with the server while tracking this job. " + (err.message || "")
+              error: cleanErrorMessage(err.message, OFFLINE_MSG)
             });
             updateJobCard(entry);
             persistJobs();
@@ -945,11 +1107,15 @@
   }
 
   function createJob(meta) {
+    // Never create a queue card (fake progress) when no queue can run it.
+    if (!state.backend.canDownload || state.backend.vercelLite) {
+      return Promise.reject(new Error(OFFLINE_MSG));
+    }
     return apiFetch("/jobs", {
       method: "POST",
       body: { url: meta.url, quality: meta.quality, format: meta.format }
     }).then(function (job) {
-      if (!job || job.id == null) throw new Error("The server did not return a job id.");
+      if (!job || job.id == null) throw new Error("Server ne download shuru nahi kiya. Phir try karo.");
       var entry = registerJob(job, meta);
       upsertHistory({
         jobId: String(job.id),
@@ -965,13 +1131,75 @@
     });
   }
 
+  // Vercel-lite mode has no queue worker: the serverless endpoint redirects
+  // straight to the file, so open it in a new tab. Quality uses the chip
+  // values ("720", "mp3-192").
+  function directDownload(meta) {
+    var url = apiUrl("/download") +
+      "?url=" + encodeURIComponent(meta.url) +
+      "&quality=" + encodeURIComponent(meta.quality);
+    var opened = window.open(url, "_blank");
+    if (!opened) {
+      toast("Popup block ho gaya hai. Browser me is site ke popups allow karke phir try karo.", "error");
+      return false;
+    }
+    try { opened.opener = null; } catch (err) { /* cross-origin tab: fine */ }
+    upsertHistory({
+      url: meta.url,
+      title: meta.title,
+      thumbnail: meta.thumbnail,
+      platform: meta.platform,
+      qualityLabel: meta.qualityLabel,
+      status: "direct",
+      at: Date.now()
+    });
+    toast("Download naye tab me khul raha hai.", "success");
+    return true;
+  }
+
   function retryJob(entry, button) {
+    // Lite mode + known online: open synchronously so popup blockers allow it.
+    if (state.backend.canDownload && state.backend.vercelLite) {
+      if (directDownload(entry.meta)) removeJobLocally(entry);
+      return;
+    }
     button.disabled = true;
     var meta = entry.meta;
-    removeJobLocally(entry);
-    createJob(meta)
-      .then(function () { toast("Added back to the queue.", "success"); })
-      .catch(function (err) { toast(err.message || "Could not retry that download.", "error"); });
+    ensureBackendForDownload().then(function (ok) {
+      if (!ok) {
+        button.disabled = false;
+        toast(OFFLINE_MSG, "error");
+        return null;
+      }
+      if (state.backend.vercelLite) {
+        button.disabled = false;
+        if (directDownload(meta)) removeJobLocally(entry);
+        return null;
+      }
+      removeJobLocally(entry);
+      return createJob(meta).then(function () {
+        toast("Added back to the queue.", "success");
+      });
+    }).catch(function (err) {
+      toast(cleanErrorMessage(err && err.message, OFFLINE_MSG), "error");
+    });
+  }
+
+  function queueDownload(meta) {
+    els.addQueueBtn.disabled = true;
+    els.addQueueBtn.classList.add("is-loading");
+    return createJob(meta)
+      .then(function () {
+        toast("Added to queue at " + meta.qualityLabel + ".", "success");
+        document.getElementById("queue-section").scrollIntoView({ behavior: "smooth", block: "start" });
+      })
+      .catch(function (err) {
+        toast(cleanErrorMessage(err && err.message, OFFLINE_MSG), "error");
+      })
+      .then(function () {
+        els.addQueueBtn.disabled = false;
+        els.addQueueBtn.classList.remove("is-loading");
+      });
   }
 
   els.addQueueBtn.addEventListener("click", function () {
@@ -991,20 +1219,30 @@
       qualityLabel: state.selected.label
     };
 
+    // Lite mode + known online: open synchronously in the click handler so
+    // popup blockers allow the new tab.
+    if (state.backend.canDownload && state.backend.vercelLite) {
+      directDownload(meta);
+      return;
+    }
+    if (state.backend.canDownload) {
+      queueDownload(meta);
+      return;
+    }
+    // Offline/checking: re-check once, then either download or say plainly
+    // that the server is offline. No queue card, no fake progress.
     els.addQueueBtn.disabled = true;
     els.addQueueBtn.classList.add("is-loading");
-    createJob(meta)
-      .then(function () {
-        toast("Added to queue at " + meta.qualityLabel + ".", "success");
-        document.getElementById("queue-section").scrollIntoView({ behavior: "smooth", block: "start" });
-      })
-      .catch(function (err) {
-        toast(err.message || "Could not add that download to the queue.", "error");
-      })
-      .then(function () {
-        els.addQueueBtn.disabled = false;
-        els.addQueueBtn.classList.remove("is-loading");
-      });
+    ensureBackendForDownload().then(function (ok) {
+      els.addQueueBtn.disabled = false;
+      els.addQueueBtn.classList.remove("is-loading");
+      if (!ok) {
+        toast(OFFLINE_MSG, "error");
+        return;
+      }
+      if (state.backend.vercelLite) directDownload(meta);
+      else queueDownload(meta);
+    });
   });
 
   function restoreJobs() {
@@ -1030,29 +1268,78 @@
 
   /* ---------------- settings ---------------- */
 
+  // Panel is closed by default (hidden in HTML too). It opens only from the
+  // Settings button and closes via the button, the close (x) button, a
+  // click/tap outside, or Escape.
+  function openSettings() {
+    refreshSettingsUi();
+    els.settingsPanel.hidden = false;
+    els.settingsPanel.style.display = "";
+    els.settingsToggle.setAttribute("aria-expanded", "true");
+    // Focus without selecting any text. On touch devices focus the close
+    // button instead of the input, so the keyboard does not jump open.
+    var finePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+    if (finePointer) els.apiBaseInput.focus();
+    else if (els.settingsClose) els.settingsClose.focus();
+  }
+
+  function closeSettings(returnFocus) {
+    var wasOpen = !els.settingsPanel.hidden;
+    els.settingsPanel.hidden = true;
+    // Belt-and-braces: a stylesheet display rule on .settings-panel would
+    // override the hidden attribute, so keep it visually closed too.
+    els.settingsPanel.style.display = "none";
+    els.settingsToggle.setAttribute("aria-expanded", "false");
+    if (returnFocus && wasOpen) els.settingsToggle.focus();
+  }
+
   els.settingsToggle.addEventListener("click", function () {
-    var open = els.settingsPanel.hidden;
-    els.settingsPanel.hidden = !open;
-    els.settingsToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      refreshSettingsUi();
-      els.apiBaseInput.focus();
-      els.apiBaseInput.select();
+    if (els.settingsPanel.hidden) openSettings();
+    else closeSettings(false);
+  });
+
+  if (els.settingsClose) {
+    els.settingsClose.addEventListener("click", function () { closeSettings(true); });
+  }
+
+  document.addEventListener("click", function (event) {
+    if (els.settingsPanel.hidden) return;
+    if (els.settingsPanel.contains(event.target)) return;
+    if (els.settingsToggle.contains(event.target)) return;
+    closeSettings(false);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if ((event.key === "Escape" || event.key === "Esc") && !els.settingsPanel.hidden) {
+      closeSettings(true);
     }
   });
 
   els.settingsForm.addEventListener("submit", function (event) {
     event.preventDefault();
-    var base = normalizeApiBase(els.apiBaseInput.value);
-    try { window.localStorage.setItem(LS_API_BASE, base); } catch (err) { /* ignore */ }
+    var raw = els.apiBaseInput.value.trim();
+    var base = normalizeApiBase(raw);
+    try {
+      // Empty input (or an explicit /api) means the built-in API: store no
+      // override, so the input stays empty with its placeholder next time.
+      if (!raw || base === "/api") window.localStorage.removeItem(LS_API_BASE);
+      else window.localStorage.setItem(LS_API_BASE, base);
+    } catch (err) { /* ignore */ }
     refreshSettingsUi();
-    toast("API base saved: " + base, "success");
+    closeSettings(true);
+    toast(
+      getApiBase() === "/api" ? "Built-in API (/api) use ho raha hai." : "API base saved: " + getApiBase(),
+      "success"
+    );
+    checkBackendHealth();
   });
 
   els.apiBaseReset.addEventListener("click", function () {
     try { window.localStorage.removeItem(LS_API_BASE); } catch (err) { /* ignore */ }
+    els.apiBaseInput.value = "";
     refreshSettingsUi();
-    toast("API base reset to " + getApiBase() + ".", "info");
+    toast("Built-in API (/api) par reset ho gaya.", "info");
+    checkBackendHealth();
   });
 
   /* ---------------- platform grid ---------------- */
@@ -1060,7 +1347,7 @@
   function renderPlatformGrid() {
     els.platformGrid.innerHTML = PLATFORMS.map(function (platform) {
       return '<li class="platform-card">' +
-        '<span class="platform-logo" style="background:' + platform.color + '">' + platform.icon + "</span>" +
+        '<span class="platform-logo">' + platform.icon + "</span>" +
         "<span><strong>" + escapeHtml(platform.name) + "</strong><small>" + escapeHtml(platform.tagline) + "</small></span></li>";
     }).join("");
   }
@@ -1072,7 +1359,9 @@
   renderChips();
   renderHistory();
   refreshSettingsUi();
+  closeSettings(false);
   updatePlatformHint();
   restoreJobs();
   refreshQueueChrome();
+  checkBackendHealth();
 })();

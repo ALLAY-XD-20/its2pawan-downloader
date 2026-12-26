@@ -3,6 +3,11 @@
   "buildCommand": null,
   "cleanUrls": true,
   "framework": null,
+  "functions": {
+    "api/*.py": {
+      "maxDuration": 30
+    }
+  },
   "headers": [
     {
       "headers": [
@@ -34,8 +39,8 @@
   "outputDirectory": "frontend",
   "rewrites": [
     {
-      "destination": "https://YOUR-BACKEND.example.com/api/:path*",
-      "source": "/api/:path*"
+      "destination": "/api-docs.html",
+      "source": "/api/docs"
     }
   ],
   "trailingSlash": false

@@ -1,22 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7c5cff"/>
-      <stop offset="0.55" stop-color="#00c2ff"/>
-      <stop offset="1" stop-color="#00e5a0"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.35" r="0.75">
-      <stop offset="0" stop-color="#2a2a6e"/>
-      <stop offset="1" stop-color="#070812"/>
-    </radialGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#glow)"/>
-  <g transform="translate(470 110)">
-    <rect width="260" height="260" rx="64" fill="#0b0c1d" stroke="url(#g)" stroke-width="8"/>
-    <path d="M130 56v96" stroke="url(#g)" stroke-width="24" stroke-linecap="round"/>
-    <path d="M82 112l48 48 48-48" fill="none" stroke="url(#g)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M66 204h128" stroke="url(#g)" stroke-width="24" stroke-linecap="round"/>
+  <rect width="1200" height="630" fill="#050505"/>
+  <g stroke="#1f1f1f" stroke-width="1">
+    <path d="M0 110h1200M0 220h1200M0 330h1200M0 440h1200M0 550h1200"/>
+    <path d="M110 0v630M220 0v630M330 0v630M440 0v630M550 0v630M660 0v630M770 0v630M880 0v630M990 0v630M1100 0v630"/>
   </g>
-  <text x="600" y="478" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="64" font-weight="800" fill="#f4f6ff">Its2Pawan Downloader</text>
-  <text x="600" y="540" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" fill="#a7add6">HD video and MP3 for your own content. No ads.</text>
+  <g transform="translate(470 96)">
+    <rect width="260" height="260" rx="36" fill="#0a0a0a" stroke="#2a2a2a" stroke-width="4"/>
+    <path d="M130 56v96" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+    <path d="M82 112l48 48 48-48" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M66 204h128" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  </g>
+  <text x="600" y="464" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="64" font-weight="800" fill="#ffffff">Its2Pawan Downloader</text>
+  <text x="600" y="526" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" fill="#9f9fa9">HD video and MP3 for your own content. No ads.</text>
 </svg>

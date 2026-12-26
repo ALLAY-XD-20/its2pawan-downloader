@@ -1,0 +1,3 @@
+# Vercel serverless functions (api/*.py) — yt-dlp only, no ffmpeg.
+# Keep extractor fixes flowing: allow latest yt-dlp releases.
+yt-dlp>=2024.8.6

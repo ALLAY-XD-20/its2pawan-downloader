@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>API Documentation — Its2Pawan Downloader</title>
+  <meta name="description" content="Its2Pawan Downloader API documentation: health, media info, download jobs with queue and progress, file download, delete, quality values 144p to 1080p and MP3 128/192/320, error codes, curl examples, and the Vercel lite endpoint with its real limits.">
+  <meta name="author" content="Pawan Kumar (Its2Pawan) — Vibe Coder">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="/api/docs">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Its2Pawan Downloader">
+  <meta property="og:title" content="API Documentation — Its2Pawan Downloader">
+  <meta property="og:description" content="Full Docker backend API plus the Vercel lite endpoint, documented honestly: endpoints, curl examples, quality values, error codes and limits.">
+  <meta property="og:url" content="/api/docs">
+  <style>
+    :root{
+      --bg:#000;--bg2:#0a0a0a;--surface:#111;--surface2:#161616;
+      --border:#262626;--border2:#3a3a3a;--text:#f5f5f5;--muted:#a3a3a3;--faint:#737373;
+      --code-bg:#0d0d0d;--radius:14px;
+      --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+      --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:16px;line-height:1.65;overflow-x:hidden}
+    ::selection{background:#f5f5f5;color:#000}
+    a{color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--border2)}
+    a:hover{text-decoration-color:var(--text)}
+    :focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}
+    .wrap{width:min(1020px,100% - 32px);margin-inline:auto}
+    .skip-link{position:fixed;top:-60px;left:16px;z-index:50;background:#fff;color:#000;padding:12px 18px;border-radius:10px;font-weight:700;text-decoration:none}
+    .skip-link:focus{top:14px}
+    header.site{position:sticky;top:0;z-index:40;background:rgba(0,0,0,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+    .header-inner{display:flex;align-items:center;gap:14px;min-height:64px;padding-block:10px;flex-wrap:wrap}
+    .brand{display:inline-flex;align-items:center;gap:11px;color:var(--text);text-decoration:none;margin-right:auto}
+    .brand-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--border2);border-radius:12px;background:var(--bg2);flex-shrink:0}
+    .brand-mark svg{width:21px;height:21px}
+    .brand strong{display:block;line-height:1.15;font-size:1rem}
+    .brand small{display:block;color:var(--muted);font-size:.78rem;line-height:1.2}
+    .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:999px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font-weight:650;font-size:.94rem;text-decoration:none;cursor:pointer}
+    .btn:hover{border-color:#fff;text-decoration:none}
+    .btn svg{width:17px;height:17px;flex-shrink:0}
+    .btn-solid{background:#fff;color:#000;border-color:#fff}
+    .btn-solid:hover{background:#e5e5e5}
+    main{padding-block:44px 72px}
+    .eyebrow{display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:.82rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin:0 0 14px}
+    .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+    h1{font-size:clamp(2rem,6vw,3.3rem);line-height:1.08;letter-spacing:-.02em;margin:0 0 16px}
+    .lede{color:var(--muted);font-size:1.08rem;max-width:760px;margin:0 0 26px}
+    h2{font-size:clamp(1.45rem,3.4vw,1.9rem);letter-spacing:-.01em;margin:0 0 10px}
+    h3{font-size:1.08rem;margin:26px 0 8px}
+    p{margin:0 0 14px}
+    .muted{color:var(--muted)}
+    section{margin-top:52px;scroll-margin-top:88px}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px}
+    .grid{display:grid;gap:16px}
+    @media(min-width:760px){.grid-2{grid-template-columns:1fr 1fr}}
+    .tag{display:inline-block;padding:2px 10px;border:1px solid var(--border2);border-radius:999px;font-size:.76rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);vertical-align:middle}
+    .tag-solid{background:#fff;color:#000;border-color:#fff}
+    code{font-family:var(--mono);font-size:.9em;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+    .codeblock{position:relative;margin:14px 0 18px}
+    .codeblock pre{margin:0;background:var(--code-bg);border:1px solid var(--border);border-radius:12px;padding:18px;overflow-x:auto;font-family:var(--mono);font-size:.86rem;line-height:1.6;color:#e5e5e5}
+    .codeblock pre code{background:none;border:0;padding:0;font-size:inherit}
+    .copy-btn{position:absolute;top:10px;right:10px;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--border2);background:#000;color:var(--text);font:inherit;font-size:.82rem;font-weight:650;cursor:pointer}
+    .copy-btn:hover{border-color:#fff}
+    .table-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:12px;margin:14px 0 18px}
+    table{border-collapse:collapse;width:100%;min-width:560px;font-size:.94rem}
+    th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--border);vertical-align:top}
+    th{color:var(--muted);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;background:var(--bg2)}
+    tr:last-child td{border-bottom:0}
+    .endpoint{border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);padding:22px;margin-top:18px;scroll-margin-top:88px}
+    .endpoint-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+    .method{font-family:var(--mono);font-weight:700;font-size:.82rem;letter-spacing:.05em;padding:5px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text)}
+    .method-solid{background:#fff;color:#000;border-color:#fff}
+    .path{font-family:var(--mono);font-size:1.02rem;font-weight:650;overflow-wrap:anywhere}
+    .endpoint h3{margin-top:0;font-size:1.12rem}
+    ul{margin:0 0 14px;padding-left:22px}
+    li{margin-bottom:7px}
+    .note{border-left:3px solid #fff;background:var(--surface);border-radius:0 12px 12px 0;padding:16px 18px;margin:16px 0}
+    .note p:last-child{margin-bottom:0}
+    .toc{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 0;padding:0;list-style:none}
+    .toc a{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--border);border-radius:999px;color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:600}
+    .toc a:hover{color:var(--text);border-color:#fff}
+    footer.site{border-top:1px solid var(--border);padding-block:30px 44px;color:var(--muted);font-size:.94rem}
+    .footer-inner{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    @media(max-width:560px){.card,.endpoint{padding:18px}.codeblock pre{padding:14px;padding-top:58px}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to API documentation</a>
+
+  <header class="site">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="Its2Pawan Downloader home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+        </span>
+        <span><strong>Its2Pawan Downloader</strong><small>API documentation</small></span>
+      </a>
+      <a class="btn" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        Back to home
+      </a>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <p class="eyebrow">Developer reference</p>
+    <h1>Its2Pawan Downloader API</h1>
+    <p class="lede">Two ways to run this service, documented separately because they are not the same thing. The <strong>Docker backend</strong> is the full API: media info, a real download queue, live progress, merging and MP3 conversion. The <strong>Vercel lite mode</strong> is three serverless functions (health, info, and a direct-format redirect) with hard platform limits and no queue. Read the limits section before integrating either one.</p>
+
+    <ul class="toc" aria-label="On this page">
+      <li><a href="#deployments">Deployments</a></li>
+      <li><a href="#quickstart">Quickstart</a></li>
+      <li><a href="#quality">Quality values</a></li>
+      <li><a href="#endpoints">Endpoints</a></li>
+      <li><a href="#vercel-lite">Vercel lite</a></li>
+      <li><a href="#errors">Error codes</a></li>
+      <li><a href="#limits">Limits &amp; rules</a></li>
+      <li><a href="#legal">Legal</a></li>
+    </ul>
+
+    <section id="deployments" aria-labelledby="deployments-title">
+      <h2 id="deployments-title">Deployments and base URLs</h2>
+      <p class="muted">All request and response bodies are JSON unless an endpoint returns a file. There is currently no API-key authentication; protect a public deployment with your own reverse proxy or network rules if you need access control.</p>
+      <div class="grid grid-2">
+        <div class="card">
+          <p><span class="tag tag-solid">Full API</span></p>
+          <h3>Docker backend</h3>
+          <p>FastAPI + yt-dlp + ffmpeg with a background worker. This is the only deployment that supports <code>/api/info</code> and the <code>/api/jobs</code> queue flow.</p>
+          <ul>
+            <li>Local base URL: <code>http://localhost:8000</code></li>
+            <li>Production: your own backend domain, for example <code>https://api.example.com</code></li>
+            <li>Endpoints live under <code>/api/...</code> on that host</li>
+          </ul>
+          <p class="muted">The web frontend talks to same-origin <code>/api</code> by default, and its Settings panel can point it at a backend base URL such as <code>https://api.example.com/api</code>.</p>
+        </div>
+        <div class="card">
+          <p><span class="tag">Lite</span></p>
+          <h3>Vercel serverless</h3>
+          <p>The static frontend is served from Vercel, and Python serverless functions provide a lite API on the same origin.</p>
+          <ul>
+            <li>Base URL: the site origin itself</li>
+            <li><code>GET /api/health</code> — lite-mode health (<code>"mode": "vercel-lite"</code>)</li>
+            <li><code>POST /api/info</code> — metadata only, same request shape as Docker</li>
+            <li><code>GET /api/download?url=...&amp;quality=...</code> — 302 redirect to a direct format URL</li>
+            <li>This docs page: <code>GET /api/docs</code></li>
+          </ul>
+          <p class="muted">The jobs endpoints do not exist on Vercel. Calling <code>/api/jobs</code> on the Vercel origin returns 404 unless you separately route it to a Docker backend.</p>
+        </div>
+      </div>
+      <div class="note">
+        <p><strong>Which one should you integrate?</strong> If you need queueing, progress polling, 1080p merged video+audio, or guaranteed MP3 at a chosen bitrate, use the Docker backend. Use the Vercel lite endpoint only for simple, small, single-file downloads where its limits are acceptable.</p>
+      </div>
+    </section>
+
+    <section id="quickstart" aria-labelledby="quickstart-title">
+      <h2 id="quickstart-title">Quickstart (Docker backend)</h2>
+      <p class="muted">The normal flow is: check health, fetch info, create a job, poll it until <code>status</code> is <code>done</code>, then download the file. Replace the example link with a link to content you own or are licensed to download.</p>
+      <div class="codeblock">
+        <button class="copy-btn" type="button" data-copy>Copy</button>
+        <pre><code>BASE=http://localhost:8000
+URL="https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID"
+
+# 1. Health
+curl "$BASE/api/health"
+
+# 2. Media info (title, thumbnail, available formats)
+curl -X POST "$BASE/api/info" \
+  -H "Content-Type: application/json" \
+  -d "{\"url\": \"$URL\"}"
+
+# 3. Create a download job (returns 202 + job object with an id)
+curl -X POST "$BASE/api/jobs" \
+  -H "Content-Type: application/json" \
+  -d "{\"url\": \"$URL\", \"quality\": \"720p\", \"format\": \"mp4\"}"
+
+# 4. Poll the job until status is "done"
+curl "$BASE/api/jobs/JOB_ID"
+
+# 5. Download the finished file
+curl -L -OJ "$BASE/api/jobs/JOB_ID/file"</code></pre>
+      </div>
+    </section>
+
+    <section id="quality" aria-labelledby="quality-title">
+      <h2 id="quality-title">Quality values</h2>
+      <p class="muted">The same quality vocabulary is used by <code>POST /api/jobs</code> and by the Vercel lite <code>quality</code> query parameter. Video quality is a height cap: the backend picks the best format at or below that height, so if the source has no 720p it falls back to the next lower available height rather than failing. A quality the source does not offer at all cannot be invented.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Value</th><th>Meaning</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>144p</code>, <code>240p</code>, <code>360p</code>, <code>480p</code>, <code>720p</code>, <code>1080p</code></td><td>MP4 video, height cap in pixels</td><td>Bare numbers are also accepted by the Docker API (<code>"720"</code> is normalised to <code>720p</code>). The frontend sends bare numbers for video.</td></tr>
+            <tr><td><code>best</code></td><td>Best available video+audio</td><td>Default for <code>POST /api/jobs</code> when <code>quality</code> is omitted. Can exceed 1080p if the source offers it.</td></tr>
+            <tr><td><code>mp3-128</code>, <code>mp3-192</code>, <code>mp3-320</code></td><td>MP3 audio at 128 / 192 / 320 kbps</td><td>Docker backend converts with ffmpeg. See the Vercel lite limits: no ffmpeg there, so exact MP3 bitrates are not guaranteed on Vercel.</td></tr>
+            <tr><td><code>audio</code></td><td>Best audio, extracted as MP3</td><td>Alias for an MP3 job without a specific bitrate.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">On the Docker API you may also send <code>format</code> (<code>mp4</code> or <code>mp3</code>) alongside <code>quality</code>, and an optional <code>format_id</code> taken from the <code>formats</code> list of <code>POST /api/info</code>. When <code>format_id</code> is set it wins over <code>quality</code>. Any other quality value is rejected with <code>422</code>. The Vercel lite endpoint is stricter: it accepts only <code>144</code>–<code>1080</code> (with or without the <code>p</code>) and <code>mp3-128</code>/<code>192</code>/<code>320</code> — <code>best</code> and <code>audio</code> are rejected there with <code>400</code>, and the default when <code>quality</code> is omitted is <code>720</code>.</p>
+    </section>
+
+    <section id="endpoints" aria-labelledby="endpoints-title">
+      <h2 id="endpoints-title">Endpoints (Docker backend)</h2>
+      <p class="muted">Paths below are relative to the backend base URL. Errors return <code>{"detail": "message"}</code>; request-validation errors return FastAPI's standard <code>422</code> body where <code>detail</code> is a list of field errors.</p>
+
+      <article class="endpoint" id="ep-health">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/health</span></div>
+        <h3>Health check</h3>
+        <p>Reports whether yt-dlp and the download worker are available. Not rate-limited, so it is safe for uptime checks. If <code>worker_available</code> is <code>false</code>, jobs are accepted but stay <code>queued</code>.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl http://localhost:8000/api/health</code></pre>
+        </div>
+        <p><strong>200</strong> response:</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>{
+  "status": "ok",
+  "version": "1.0.0",
+  "yt_dlp_available": true,
+  "worker_available": true,
+  "jobs": 3,
+  "time": "2026-12-26T07:56:42+00:00"
+}</code></pre>
+        </div>
+      </article>
+
+      <article class="endpoint" id="ep-info">
+        <div class="endpoint-head"><span class="method">POST</span><span class="path">/api/info</span></div>
+        <h3>Fetch media info</h3>
+        <p>Reads metadata for a link without downloading it: title, uploader, thumbnail, duration and the list of formats the source offers. Direct stream URLs are never returned. Playlists resolve to their first entry only.</p>
+        <p><strong>Request body:</strong></p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code></td><td>string</td><td>Yes</td><td>Max 2048 characters. Must pass the URL rules in <a href="#limits">Limits &amp; rules</a>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl -X POST http://localhost:8000/api/info \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID"}'</code></pre>
+        </div>
+        <p><strong>200</strong> response (trimmed):</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>{
+  "id": "YOUR_OWN_VIDEO_ID",
+  "title": "My own video",
+  "uploader": "Its2Pawan",
+  "thumbnail": "https://i.ytimg.com/vi/YOUR_OWN_VIDEO_ID/hqdefault.jpg",
+  "duration": 212.0,
+  "view_count": 12345,
+  "webpage_url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID",
+  "extractor": "Youtube",
+  "platform": "youtube",
+  "formats": [
+    {
+      "format_id": "137", "ext": "mp4", "resolution": "1920x1080",
+      "width": 1920, "height": 1080, "fps": 30,
+      "vcodec": "avc1.640028", "acodec": "none",
+      "filesize": 52428800, "format_note": "1080p", "tbr": 2500.0
+    }
+  ]
+}</code></pre>
+        </div>
+        <p class="muted">Errors: <code>422</code> invalid, unsupported or too-long link, or extraction failed &middot; <code>429</code> rate limit &middot; <code>503</code> yt-dlp missing on the server.</p>
+      </article>
+
+      <article class="endpoint" id="ep-create-job">
+        <div class="endpoint-head"><span class="method">POST</span><span class="path">/api/jobs</span></div>
+        <h3>Create a download job</h3>
+        <p>Queues a download on the worker and returns immediately with <code>202</code> and the job object. Poll <code>GET /api/jobs/{id}</code> for progress.</p>
+        <p><strong>Request body:</strong></p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code></td><td>string</td><td>Yes</td><td>Same URL rules as <code>/api/info</code>.</td></tr>
+              <tr><td><code>quality</code></td><td>string</td><td>No</td><td>Default <code>best</code>. See <a href="#quality">Quality values</a>: <code>144p</code>–<code>1080p</code>, <code>best</code>, <code>audio</code>, <code>mp3-128</code>/<code>192</code>/<code>320</code>.</td></tr>
+              <tr><td><code>format</code></td><td>string</td><td>No</td><td><code>mp4</code> (default) or <code>mp3</code>. An <code>mp3-*</code> or <code>audio</code> quality forces <code>mp3</code>.</td></tr>
+              <tr><td><code>format_id</code></td><td>string</td><td>No</td><td>A <code>format_id</code> from <code>/api/info</code>. When set, it wins over <code>quality</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code># 720p MP4
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID", "quality": "720p", "format": "mp4"}'
+
+# MP3 at 320 kbps
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID", "quality": "mp3-320", "format": "mp3"}'</code></pre>
+        </div>
+        <p><strong>202</strong> response: the <a href="#job-object">job object</a> with <code>status: "queued"</code>. Errors: <code>422</code> invalid URL or unsupported quality/format &middot; <code>429</code> rate limit.</p>
+      </article>
+
+      <article class="endpoint" id="ep-list-jobs">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/jobs</span></div>
+        <h3>List jobs</h3>
+        <p>Newest first. Query parameters: <code>limit</code> (1–200, default 50), <code>offset</code> (default 0) and optional <code>status</code> filter.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl "http://localhost:8000/api/jobs?limit=20&amp;offset=0&amp;status=done"</code></pre>
+        </div>
+        <p><strong>200</strong> response: <code>{"jobs": [ ... ], "total": 3}</code> where each entry is a <a href="#job-object">job object</a>.</p>
+      </article>
+
+      <article class="endpoint" id="ep-get-job">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/jobs/{id}</span></div>
+        <h3>Get one job (poll for progress)</h3>
+        <p>Returns the job object. Poll every 1–2 seconds while <code>status</code> is <code>queued</code>, <code>downloading</code> or <code>processing</code>; <code>progress</code> runs 0–100. Stop polling on <code>done</code>, <code>error</code> or <code>cancelled</code>.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl http://localhost:8000/api/jobs/JOB_ID</code></pre>
+        </div>
+        <p>Errors: <code>404</code> unknown job id &middot; <code>429</code> rate limit.</p>
+      </article>
+
+      <article class="endpoint" id="ep-job-file">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/jobs/{id}/file</span></div>
+        <h3>Download the finished file</h3>
+        <p>Returns the file as an attachment with its original filename. Only works when the job <code>status</code> is <code>done</code>; the job's <code>download_url</code> field points here exactly then.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl -L -OJ http://localhost:8000/api/jobs/JOB_ID/file</code></pre>
+        </div>
+        <p>Errors: <code>409</code> job not finished yet (the message includes the current status) &middot; <code>404</code> unknown job, or the file has expired / been removed from the server.</p>
+      </article>
+
+      <article class="endpoint" id="ep-delete-job">
+        <div class="endpoint-head"><span class="method">DELETE</span><span class="path">/api/jobs/{id}</span></div>
+        <h3>Delete a job</h3>
+        <p>Deletes the job record and its finished file. If the job is still <code>downloading</code> or <code>processing</code> it is first marked <code>cancelled</code> so the worker stops, then removed.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl -X DELETE http://localhost:8000/api/jobs/JOB_ID</code></pre>
+        </div>
+        <p><strong>204</strong> with no body on success. Errors: <code>404</code> unknown job id.</p>
+      </article>
+
+      <article class="endpoint" id="job-object">
+        <h3>The job object</h3>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>{
+  "id": "9f2c1ab4e5d64708a1b2c3d4e5f60718",
+  "url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID",
+  "quality": "720p",
+  "format_id": null,
+  "format": "mp4",
+  "status": "downloading",
+  "progress": 42.5,
+  "title": "My own video",
+  "thumbnail": "https://i.ytimg.com/vi/YOUR_OWN_VIDEO_ID/hqdefault.jpg",
+  "duration": 212.0,
+  "ext": "mp4",
+  "file_name": null,
+  "filename": null,
+  "file_size": null,
+  "filesize": null,
+  "error": null,
+  "download_url": null,
+  "created_at": "2026-12-26T07:56:42+00:00",
+  "updated_at": "2026-12-26T07:57:03+00:00"
+}</code></pre>
+        </div>
+        <ul>
+          <li><code>status</code> flow: <code>queued</code> &rarr; <code>downloading</code> &rarr; <code>processing</code> &rarr; <code>done</code>, or <code>error</code> (with a user-safe <code>error</code> message) / <code>cancelled</code>.</li>
+          <li><code>download_url</code> is <code>/api/jobs/{id}/file</code> only when <code>status</code> is <code>done</code>, otherwise <code>null</code>.</li>
+          <li><code>filename</code> and <code>filesize</code> are aliases of <code>file_name</code> and <code>file_size</code> (bytes), kept for frontend compatibility.</li>
+          <li>The server-side file path is never exposed.</li>
+        </ul>
+      </article>
+    </section>
+
+    <section id="vercel-lite" aria-labelledby="vercel-lite-title">
+      <h2 id="vercel-lite-title">Vercel lite endpoints</h2>
+      <p class="muted">On the Vercel deployment, three Python serverless functions run on the same origin as the frontend. There is no job, no queue and no progress: each request does its work inside one serverless invocation (extraction is guarded at 25 seconds). Lite errors are always clean JSON — <code>{"error": "...", "detail": "...", "code": "..."}</code> — never a raw 502 page.</p>
+
+      <article class="endpoint" id="ep-lite-health">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/health</span><span class="tag">Vercel lite</span></div>
+        <h3>Lite health check</h3>
+        <p>Same path as the Docker health check, different payload: it reports <code>"mode": "vercel-lite"</code>, <code>"ffmpeg_available": false</code>, <code>"conversion_available": false</code>, <code>"worker_available": false</code> and the lite endpoint list, so clients can detect which deployment they are talking to. Returns <code>503</code> with <code>"status": "degraded"</code> if yt-dlp failed to load.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl https://YOUR-DEPLOYMENT.vercel.app/api/health</code></pre>
+        </div>
+      </article>
+
+      <article class="endpoint" id="ep-lite-info">
+        <div class="endpoint-head"><span class="method">POST</span><span class="path">/api/info</span><span class="tag">Vercel lite</span></div>
+        <h3>Lite media info</h3>
+        <p>Same request body as Docker (<code>{"url": "..."}</code>) and a similar response, with lite differences: at most 60 formats, plus <code>available_heights</code>, <code>audio_available</code>, <code>"mode": "vercel-lite"</code> and a <code>note</code> stating that downloads redirect to the source's direct format and audio is native (no MP3 conversion). <code>GET</code> on this path returns <code>405</code>.</p>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code>curl -X POST https://YOUR-DEPLOYMENT.vercel.app/api/info \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID"}'</code></pre>
+        </div>
+      </article>
+
+      <article class="endpoint" id="ep-download">
+        <div class="endpoint-head"><span class="method method-solid">GET</span><span class="path">/api/download?url={url}&amp;quality={quality}</span><span class="tag">Vercel lite</span></div>
+        <h3>Direct download redirect (lite)</h3>
+        <p>Extracts format info with yt-dlp (nothing is downloaded to the server) and answers <code>302</code> with a <code>Location</code> header pointing at the best direct format URL on the source's CDN. Your client then downloads from the source, not from Vercel. Response headers <code>X-Its2Pawan-Mode: vercel-lite</code>, <code>X-Its2Pawan-Format</code> and <code>X-Its2Pawan-Height</code> describe what was picked; <code>X-Its2Pawan-Audio</code> warns when audio is the native format or when a video-only (silent) format was the only option.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Query parameter</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code></td><td>Yes</td><td>URL-encode the full media link. Same allowlist and URL rules as the Docker API.</td></tr>
+              <tr><td><code>quality</code></td><td>No</td><td><code>144</code>, <code>240</code>, <code>360</code>, <code>480</code>, <code>720</code> or <code>1080</code> (optional <code>p</code> suffix), or <code>mp3-128</code>/<code>192</code>/<code>320</code>. Default <code>720</code>. Anything else, including <code>best</code>, is <code>400</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+          <pre><code># Replace the origin with your Vercel deployment origin.
+# -G + --data-urlencode handles URL-encoding for you.
+curl -G -L -OJ "https://YOUR-DEPLOYMENT.vercel.app/api/download" \
+  --data-urlencode "url=https://www.youtube.com/watch?v=YOUR_OWN_VIDEO_ID" \
+  --data-urlencode "quality=720p"</code></pre>
+        </div>
+        <p><strong>302</strong> redirects to the direct format URL (follow it with <code>curl -L</code> or let the browser navigate). Video selection prefers a progressive MP4 (video+audio in one file) at or below the requested height, then any progressive format, then a video-only format as a last resort. If every available height is above the one requested, you get <code>404</code> (<code>quality_unavailable</code>) listing the available heights instead of a silent upgrade. Errors are JSON <code>{"error", "detail", "code"}</code>: <code>400</code> bad/missing URL or quality, <code>404</code> no suitable direct format, <code>405</code> wrong method, <code>422</code> unsupported site, <code>429</code> rate limited, <code>503</code> upstream timeout or internal failure.</p>
+      </article>
+
+      <div class="note">
+        <p><strong>Honest limits of the lite endpoint.</strong> These are platform facts, not bugs:</p>
+        <ul>
+          <li><strong>No queue, no progress, no resume.</strong> One request does everything; if it times out or the connection drops, you start over. There is no job id to poll, and no <code>/api/jobs</code> on Vercel at all.</li>
+          <li><strong>No ffmpeg on Vercel.</strong> Separate video and audio streams cannot be merged, and audio cannot be transcoded. Many sources (YouTube included) only offer higher resolutions such as 1080p as separate video-only + audio-only streams, so lite downloads are limited to single-file (progressive) formats the source provides directly. In practice that often means 360p/720p progressive MP4 on YouTube; a 1080p request can fall back to a lower progressive format, return a silent video-only format (flagged by the <code>X-Its2Pawan-Audio</code> header), or fail with <code>404</code>. HLS/DASH manifest formats are not usable here either.</li>
+          <li><strong><code>mp3-*</code> does not produce an MP3.</strong> Without ffmpeg there is no conversion: the endpoint redirects to the source's native audio format (typically m4a, webm or opus) nearest the requested bitrate. The filename extension and exact bitrate will differ from what the quality name suggests.</li>
+          <li><strong>It is a redirect, not a proxy.</strong> The file comes from the source CDN, so the source's own expiry, throttling and region rules apply, and no custom filename is set.</li>
+          <li><strong>Serverless ceilings.</strong> Extraction is guarded at 25 seconds, function execution-time limits and cold starts apply, and the rate limit (30 requests/minute/IP) is best-effort per warm instance, not a global guarantee.</li>
+          <li><strong>No persistent storage.</strong> Nothing is kept after the response; there is no history, expiry window or re-download link.</li>
+        </ul>
+        <p>For guaranteed 1080p merging, exact MP3 bitrates, large files, queueing and progress, run the Docker backend and use the <code>/api/jobs</code> flow.</p>
+      </div>
+    </section>
+
+    <section id="errors" aria-labelledby="errors-title">
+      <h2 id="errors-title">Status and error codes</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Code</th><th>Meaning</th><th>Where</th></tr></thead>
+          <tbody>
+            <tr><td><code>200</code></td><td>Success: JSON body, or the file itself for the job file endpoint.</td><td>health, info, list/get job, job file</td></tr>
+            <tr><td><code>202</code></td><td>Job accepted and queued; poll the job for progress.</td><td><code>POST /api/jobs</code></td></tr>
+            <tr><td><code>204</code></td><td>Deleted (or CORS preflight); no response body.</td><td><code>DELETE /api/jobs/{id}</code></td></tr>
+            <tr><td><code>302</code></td><td>Redirect to the source's direct format URL. Follow the <code>Location</code> header to get the file.</td><td><code>GET /api/download</code> (lite)</td></tr>
+            <tr><td><code>400</code></td><td>Missing/invalid URL or unsupported quality value. Lite errors carry a machine-readable <code>code</code> such as <code>bad_quality</code> or <code>url_required</code>.</td><td>lite info/download</td></tr>
+            <tr><td><code>404</code></td><td>Unknown job id, expired/removed file, no suitable direct format (<code>quality_unavailable</code> / <code>no_video_format</code> / <code>no_audio_format</code>), or a route that does not exist on this deployment (for example <code>/api/jobs</code> on Vercel).</td><td>job endpoints, lite download, Vercel origin</td></tr>
+            <tr><td><code>405</code></td><td>Wrong HTTP method for the lite endpoint (for example <code>GET /api/info</code> or <code>POST /api/download</code>).</td><td>lite info/download</td></tr>
+            <tr><td><code>409</code></td><td>File requested before the job is <code>done</code>; the message names the current status.</td><td><code>GET /api/jobs/{id}/file</code></td></tr>
+            <tr><td><code>422</code></td><td>Invalid or unsupported URL/site, unsupported quality/format, media too long, or the link could not be read. Docker validation errors list the offending fields in <code>detail</code>.</td><td>info, create job</td></tr>
+            <tr><td><code>429</code></td><td>Rate limit exceeded: 30 requests per minute per IP (Docker: across <code>/api/*</code> except health, with a <code>Retry-After</code> header; lite: best-effort per warm instance). Back off and retry.</td><td>all API endpoints except health</td></tr>
+            <tr><td><code>503</code></td><td>yt-dlp missing/unavailable, or (lite) upstream extraction timed out / internal failure. Lite never returns a raw 502.</td><td>info, lite health/download</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">A job that fails during download does not change the HTTP status of polling: <code>GET /api/jobs/{id}</code> still returns <code>200</code> with <code>status: "error"</code> and a user-safe <code>error</code> message. Always check the job status, not just the HTTP code.</p>
+    </section>
+
+    <section id="limits" aria-labelledby="limits-title">
+      <h2 id="limits-title">Limits and URL rules</h2>
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>Accepted links</h3>
+          <ul>
+            <li>Allowlisted hosts only (subdomains included): youtube.com, youtu.be, instagram.com, facebook.com, fb.watch, tiktok.com, x.com, twitter.com, vimeo.com, dailymotion.com, twitch.tv, reddit.com.</li>
+            <li><code>http</code>/<code>https</code> only, ports 80/443 only, no embedded credentials in the URL.</li>
+            <li>Localhost, <code>*.local</code> and private / loopback / link-local / reserved IP literals are blocked (SSRF guard).</li>
+            <li>Playlists resolve to the first entry only.</li>
+            <li>No DRM circumvention, no login automation, no cookie extraction via the API.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Docker backend defaults</h3>
+          <ul>
+            <li>Max media duration: 7200 seconds (2 hours), configurable with <code>MAX_DURATION_SECONDS</code>.</li>
+            <li>Max file size: 500 MB, configurable with <code>MAX_FILE_SIZE_MB</code>; downloads above it are aborted.</li>
+            <li>Rate limit: 30 requests/minute/IP on <code>/api/*</code> except health (<code>RATE_LIMIT_REQUESTS</code> / <code>RATE_LIMIT_WINDOW_SECONDS</code>).</li>
+            <li>URL length: max 2048 characters. Format list in <code>/api/info</code>: max 100 entries.</li>
+            <li>Finished files live on the backend disk and can expire or be deleted; a <code>done</code> job is not permanent storage.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:16px">Defaults above are the shipped configuration; an operator can change them with environment variables, so treat exact numbers as deployment-specific. The Vercel lite endpoint has its own, stricter platform ceilings described in <a href="#vercel-lite">Vercel lite</a>.</p>
+    </section>
+
+    <section id="legal" aria-labelledby="legal-title">
+      <div class="card">
+        <h2 id="legal-title">Legal: your content only</h2>
+        <p>This API is a tool for content you have the right to download: videos you created or own, content released under a licence that permits downloading (for example Creative Commons), public-domain material, or anything you have explicit permission from the rights holder to save.</p>
+        <ul>
+          <li>Do not use this API to infringe copyright or to redistribute other people's work.</li>
+          <li>Respect each platform's Terms of Service and the rights of creators.</li>
+          <li>This tool does not bypass DRM, paywalls, login walls or other access controls, and the API accepts no cookies or credentials.</li>
+          <li>You are responsible for how you use the files you download, and for how you operate any public deployment of this API.</li>
+        </ul>
+        <p class="muted">If you are a rights holder and believe a deployment of this service is being misused, contact that deployment's operator so the issue can be reviewed promptly.</p>
+        <p style="margin-top:20px"><a class="btn btn-solid" href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+          Back to the downloader
+        </a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site">
+    <div class="wrap footer-inner">
+      <p style="margin:0"><strong style="color:var(--text)">Its2Pawan Downloader</strong> — built by Pawan Kumar (Its2Pawan) — Vibe Coder.</p>
+      <p style="margin:0"><a href="/">Home</a> &middot; <a href="#endpoints">Endpoints</a> &middot; <a href="#legal">Legal</a></p>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var pre = btn.parentElement.querySelector("pre");
+        if (!pre || !navigator.clipboard) return;
+        navigator.clipboard.writeText(pre.innerText).then(function () {
+          var old = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = old; }, 1600);
+        }).catch(function () { /* clipboard unavailable: leave the text selectable */ });
+      });
+    });
+  </script>
+</body>
+</html>

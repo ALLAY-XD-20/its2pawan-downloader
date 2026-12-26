@@ -93,6 +93,7 @@
         <a href="#history-section">History</a>
         <a href="#platforms">Platforms</a>
         <a href="#legal">Legal</a>
+        <a class="api-docs-link" href="/api/docs">API Docs</a>
       </nav>
 
       <button class="btn btn-ghost btn-icon-label" id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel">
@@ -104,17 +105,22 @@
     <div class="wrap">
       <section class="settings-panel" id="settingsPanel" hidden aria-label="API settings">
         <div class="settings-copy">
-          <h2>API settings</h2>
-          <p>By default this page talks to the same-origin <code>/api</code>. Point it at another backend if you run the API elsewhere. Your override is saved only in this browser (localStorage).</p>
+          <div class="settings-head">
+            <h2>API settings</h2>
+            <button class="icon-btn settings-close" id="settingsClose" type="button" aria-label="Close settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <p>Normal use ke liye kuch badalne ki zarurat nahi hai. Sirf apna alag backend chalate ho to uska API URL yahan likho. Ye setting sirf is browser me save hoti hai.</p>
         </div>
         <form class="settings-form" id="settingsForm">
           <label for="apiBaseInput">API base URL</label>
           <div class="settings-row">
-            <input id="apiBaseInput" name="apiBase" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="/api or https://api.example.com/api">
+            <input id="apiBaseInput" name="apiBase" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Khali chhodo = Built-in API (/api)">
             <button class="btn btn-primary" type="submit">Save</button>
             <button class="btn btn-ghost" type="button" id="apiBaseReset">Reset</button>
           </div>
-          <p class="field-hint">Include the <code>/api</code> suffix when your backend uses one. Current base: <code id="apiBaseCurrent">/api</code></p>
+          <p class="field-hint">Abhi use ho raha hai: <strong id="apiBaseCurrent">Built-in API (/api)</strong>. Apna URL likho to uske end me <code>/api</code> zarur rakho, jaise <code>https://api.example.com/api</code>.</p>
         </form>
       </section>
     </div>
@@ -127,8 +133,12 @@
         <span class="eyebrow-dot" aria-hidden="true"></span>
         No ads &middot; No clutter &middot; Your content, your file
       </p>
-      <h1>Download your videos<br><span class="grad-text">in HD or MP3.</span></h1>
+      <h1>Download your videos<br>in HD or MP3.</h1>
       <p class="hero-sub">Paste a link to a video you own or are licensed to download, preview it, pick a quality, and add it to the queue. Progress updates live until your file is ready.</p>
+      <p class="backend-status status-pill status-queued" id="backendStatus" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="backendStatusText">Server check ho raha hai...</span>
+      </p>
 
       <div class="downloader-card" id="downloaderCard">
         <form id="fetchForm" novalidate>
@@ -164,9 +174,9 @@
         <div class="skeleton" id="infoSkeleton" hidden aria-hidden="true">
           <div class="sk-thumb shimmer"></div>
           <div class="sk-lines">
-            <div class="sk-line shimmer" style="width:82%"></div>
-            <div class="sk-line shimmer" style="width:56%"></div>
-            <div class="sk-line shimmer" style="width:38%"></div>
+            <div class="sk-line sk-line-wide shimmer"></div>
+            <div class="sk-line sk-line-medium shimmer"></div>
+            <div class="sk-line sk-line-short shimmer"></div>
             <div class="sk-chips">
               <span class="shimmer"></span><span class="shimmer"></span><span class="shimmer"></span><span class="shimmer"></span>
             </div>
@@ -221,7 +231,7 @@
           <div class="media-actions">
             <button class="btn btn-primary btn-large" id="addQueueBtn" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Add to queue</span>
+              <span id="addQueueLabel">Add to queue</span>
               <span class="spinner" aria-hidden="true"></span>
             </button>
             <button class="btn btn-ghost btn-large" id="fetchAnotherBtn" type="button">Fetch another link</button>
@@ -397,6 +407,7 @@
         <a href="#queue-section">Queue</a>
         <a href="#platforms">Platforms</a>
         <a href="#legal">Legal</a>
+        <a class="api-docs-link" href="/api/docs">API Docs</a>
       </nav>
       <p class="footer-note">For your own or licensed content only. No ads, ever.</p>
     </div>
