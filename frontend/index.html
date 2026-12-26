@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Its2Pawan Downloader — Download Your Own Videos in HD &amp; MP3</title>
+  <meta name="description" content="Its2Pawan Downloader: paste a link to your own or licensed video, preview title and thumbnail, choose 144p to 1080p MP4 or MP3 128/192/320 kbps, queue downloads and track progress. No ads, clean dark interface.">
+  <meta name="keywords" content="Its2Pawan, video downloader, MP4 downloader, MP3 converter, 1080p download, download queue, Pawan Kumar, Vibe Coder">
+  <meta name="author" content="Pawan Kumar (Its2Pawan) — Vibe Coder">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#070812">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="/">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Its2Pawan Downloader">
+  <meta property="og:title" content="Its2Pawan Downloader — HD Video &amp; MP3, No Ads">
+  <meta property="og:description" content="Paste a link to content you own or are licensed to download. Pick quality up to 1080p or MP3, add it to the queue, and watch progress live.">
+  <meta property="og:url" content="/">
+  <meta property="og:image" content="assets/og-cover.svg">
+  <meta property="og:image:alt" content="Its2Pawan Downloader interface artwork">
+  <meta property="og:locale" content="en_IN">
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Its2Pawan Downloader — HD Video &amp; MP3, No Ads">
+  <meta name="twitter:description" content="Paste a link to your own or licensed content, choose quality, queue it, download it. Clean, fast, ad-free.">
+  <meta name="twitter:image" content="assets/og-cover.svg">
+  <meta name="twitter:image:alt" content="Its2Pawan Downloader interface artwork">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Its2Pawan Downloader",
+    "url": "/",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "description": "Download videos you own or are licensed to use, in MP4 quality from 144p to 1080p or MP3 audio at 128, 192 or 320 kbps, with a live download queue and progress tracking. No advertisements.",
+    "author": {
+      "@type": "Person",
+      "name": "Pawan Kumar (Its2Pawan) — Vibe Coder"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "INR"
+    },
+    "featureList": [
+      "Platform detection from URL",
+      "Title, thumbnail and duration preview",
+      "MP4 quality selection from 144p to 1080p",
+      "MP3 audio at 128, 192 and 320 kbps",
+      "Download queue with live progress",
+      "Local download history"
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#downloader">Skip to downloader</a>
+
+  <div class="bg" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#" aria-label="Its2Pawan Downloader home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>Its2Pawan</strong>
+          <small>Downloader</small>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="#downloader">Downloader</a>
+        <a href="#queue-section">Queue <span class="nav-badge" id="navQueueBadge" hidden>0</span></a>
+        <a href="#history-section">History</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#legal">Legal</a>
+      </nav>
+
+      <button class="btn btn-ghost btn-icon-label" id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </div>
+
+    <div class="wrap">
+      <section class="settings-panel" id="settingsPanel" hidden aria-label="API settings">
+        <div class="settings-copy">
+          <h2>API settings</h2>
+          <p>By default this page talks to the same-origin <code>/api</code>. Point it at another backend if you run the API elsewhere. Your override is saved only in this browser (localStorage).</p>
+        </div>
+        <form class="settings-form" id="settingsForm">
+          <label for="apiBaseInput">API base URL</label>
+          <div class="settings-row">
+            <input id="apiBaseInput" name="apiBase" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="/api or https://api.example.com/api">
+            <button class="btn btn-primary" type="submit">Save</button>
+            <button class="btn btn-ghost" type="button" id="apiBaseReset">Reset</button>
+          </div>
+          <p class="field-hint">Include the <code>/api</code> suffix when your backend uses one. Current base: <code id="apiBaseCurrent">/api</code></p>
+        </form>
+      </section>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + downloader -->
+    <section class="hero wrap" id="downloader">
+      <p class="eyebrow">
+        <span class="eyebrow-dot" aria-hidden="true"></span>
+        No ads &middot; No clutter &middot; Your content, your file
+      </p>
+      <h1>Download your videos<br><span class="grad-text">in HD or MP3.</span></h1>
+      <p class="hero-sub">Paste a link to a video you own or are licensed to download, preview it, pick a quality, and add it to the queue. Progress updates live until your file is ready.</p>
+
+      <div class="downloader-card" id="downloaderCard">
+        <form id="fetchForm" novalidate>
+          <label class="sr-only" for="urlInput">Video URL</label>
+          <div class="url-row">
+            <div class="url-field">
+              <span class="url-field-icon" id="platformIcon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              </span>
+              <input id="urlInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+                     placeholder="Paste your video link here" aria-describedby="platformHint urlError">
+              <button class="icon-btn" id="clearUrlBtn" type="button" aria-label="Clear URL" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <button class="btn btn-ghost" id="pasteBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              <span>Paste</span>
+            </button>
+            <button class="btn btn-primary btn-fetch" id="fetchBtn" type="submit">
+              <span class="btn-label">Fetch info</span>
+              <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="url-meta">
+            <p class="platform-hint" id="platformHint" aria-live="polite">Waiting for a link. Supported platforms are detected automatically.</p>
+            <p class="field-error" id="urlError" role="alert" hidden></p>
+          </div>
+        </form>
+
+        <!-- Skeleton while fetching -->
+        <div class="skeleton" id="infoSkeleton" hidden aria-hidden="true">
+          <div class="sk-thumb shimmer"></div>
+          <div class="sk-lines">
+            <div class="sk-line shimmer" style="width:82%"></div>
+            <div class="sk-line shimmer" style="width:56%"></div>
+            <div class="sk-line shimmer" style="width:38%"></div>
+            <div class="sk-chips">
+              <span class="shimmer"></span><span class="shimmer"></span><span class="shimmer"></span><span class="shimmer"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty state before first fetch -->
+        <div class="empty-state" id="infoEmpty">
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <p><strong>Nothing fetched yet.</strong> Paste a link above and hit Fetch info to see the title, thumbnail and available qualities.</p>
+        </div>
+
+        <!-- Fetched media -->
+        <article class="media-panel" id="mediaPanel" hidden>
+          <div class="media-top">
+            <figure class="thumb-wrap">
+              <img id="mediaThumb" alt="" loading="lazy" referrerpolicy="no-referrer">
+              <span class="thumb-fallback" id="thumbFallback" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg>
+              </span>
+              <figcaption class="duration-badge" id="mediaDuration" hidden></figcaption>
+            </figure>
+
+            <div class="media-info">
+              <span class="platform-chip" id="mediaPlatform"></span>
+              <h2 id="mediaTitle">Untitled</h2>
+              <p class="media-url" id="mediaUrl"></p>
+              <dl class="media-facts">
+                <div><dt>Duration</dt><dd id="factDuration">—</dd></div>
+                <div><dt>Qualities</dt><dd id="factFormats">—</dd></div>
+                <div><dt>Selected</dt><dd id="factSelected">720p MP4</dd></div>
+              </dl>
+            </div>
+          </div>
+
+          <div class="quality-block">
+            <div class="quality-head">
+              <h3>Video quality <span>MP4</span></h3>
+              <p id="qualityNote">Higher quality means a larger file.</p>
+            </div>
+            <div class="chip-grid" id="videoChips" role="radiogroup" aria-label="Video quality"></div>
+
+            <div class="quality-head quality-head-audio">
+              <h3>Audio only <span>MP3</span></h3>
+              <p>Extract the soundtrack as an MP3 file.</p>
+            </div>
+            <div class="chip-grid chip-grid-audio" id="audioChips" role="radiogroup" aria-label="Audio quality"></div>
+          </div>
+
+          <div class="media-actions">
+            <button class="btn btn-primary btn-large" id="addQueueBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Add to queue</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+            <button class="btn btn-ghost btn-large" id="fetchAnotherBtn" type="button">Fetch another link</button>
+          </div>
+          <p class="legal-inline">Only download content you own, created, or have a licence / permission to download. See the <a href="#legal">legal notes</a> below.</p>
+        </article>
+      </div>
+
+      <ul class="hero-points">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          Up to 1080p Full HD
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          MP3 up to 320 kbps
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          Live queue &amp; progress
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          Zero ads, zero popups
+        </li>
+      </ul>
+    </section>
+
+    <!-- Queue -->
+    <section class="wrap section" id="queue-section" aria-labelledby="queueTitle">
+      <div class="section-head">
+        <div>
+          <h2 id="queueTitle">Download queue</h2>
+          <p>Jobs run on the server. Keep this tab open to watch progress; finished files stay available from the download button.</p>
+        </div>
+        <span class="count-pill" id="queueCount">0 jobs</span>
+      </div>
+
+      <div class="empty-state empty-state-card" id="queueEmpty">
+        <span class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+        </span>
+        <p><strong>Your queue is empty.</strong> Fetch a video above, choose a quality, and add it here.</p>
+      </div>
+
+      <ul class="job-list" id="jobList"></ul>
+    </section>
+
+    <!-- History -->
+    <section class="wrap section" id="history-section" aria-labelledby="historyTitle">
+      <div class="section-head">
+        <div>
+          <h2 id="historyTitle">History</h2>
+          <p>Saved only in this browser. Nothing about your history is sent anywhere.</p>
+        </div>
+        <button class="btn btn-ghost btn-small" id="clearHistoryBtn" type="button" hidden>Clear history</button>
+      </div>
+
+      <div class="empty-state empty-state-card" id="historyEmpty">
+        <span class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        </span>
+        <p><strong>No downloads yet.</strong> Completed and queued items will appear here so you can reuse a link in one tap.</p>
+      </div>
+
+      <ul class="history-list" id="historyList"></ul>
+    </section>
+
+    <!-- How it works -->
+    <section class="wrap section" aria-labelledby="howTitle">
+      <div class="section-head">
+        <div>
+          <h2 id="howTitle">How it works</h2>
+          <p>Three steps, no account, no ads in between.</p>
+        </div>
+      </div>
+      <ol class="steps">
+        <li class="step-card">
+          <span class="step-num">01</span>
+          <h3>Paste your link</h3>
+          <p>Copy the URL of a video you own or are licensed to use and paste it into the box. The platform is detected automatically.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-num">02</span>
+          <h3>Pick a quality</h3>
+          <p>Preview the title and thumbnail, then choose MP4 from 144p to 1080p, or MP3 audio at 128, 192 or 320 kbps.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-num">03</span>
+          <h3>Queue &amp; download</h3>
+          <p>Add it to the queue and watch live progress. When the job is done, one tap saves the file to your device.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Platforms -->
+    <section class="wrap section" id="platforms" aria-labelledby="platformsTitle">
+      <div class="section-head">
+        <div>
+          <h2 id="platformsTitle">Supported platforms</h2>
+          <p>Links from these services are recognised instantly. Final availability depends on the backend and on your rights to the content.</p>
+        </div>
+      </div>
+      <ul class="platform-grid" id="platformGrid"><!-- rendered by app.js --></ul>
+      <noscript><p class="noscript-note">Enable JavaScript to use the downloader. Platform list: YouTube, Instagram, TikTok, X, Facebook, Vimeo, Twitch, SoundCloud, Reddit and direct media links.</p></noscript>
+    </section>
+
+    <!-- Legal -->
+    <section class="wrap section" id="legal" aria-labelledby="legalTitle">
+      <div class="legal-card">
+        <div class="legal-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.8v5.4c0 4.5 3 7.6 7 9.3 4-1.7 7-4.8 7-9.3V5.8z"/><path d="m9 11.5 2 2 4-4.5"/></svg>
+        </div>
+        <div>
+          <h2 id="legalTitle">Use it legally</h2>
+          <p>Its2Pawan Downloader is a tool for content you have the right to download: videos you created or own, content released under a licence that permits downloading (for example Creative Commons), public-domain material, or anything you have explicit permission from the rights holder to save.</p>
+          <ul class="legal-list">
+            <li>Do not use this tool to infringe copyright or to redistribute other people's work.</li>
+            <li>Respect each platform's Terms of Service and the rights of creators.</li>
+            <li>This tool does not bypass DRM, paywalls, login walls or other access controls.</li>
+            <li>You are responsible for how you use the files you download.</li>
+          </ul>
+          <p class="legal-fine">If you are a rights holder and believe this service is being misused, contact the site operator so the issue can be reviewed promptly.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="wrap section" aria-labelledby="faqTitle">
+      <div class="section-head">
+        <div>
+          <h2 id="faqTitle">Frequently asked questions</h2>
+        </div>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>Which qualities can I download?<span class="faq-chevron" aria-hidden="true"></span></summary>
+          <p>Video is available as MP4 at 144p, 240p, 360p, 480p, 720p and 1080p when the source offers them. Audio-only downloads are MP3 at 128, 192 or 320 kbps. Qualities the source does not provide are greyed out after fetching.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I queue more than one download?<span class="faq-chevron" aria-hidden="true"></span></summary>
+          <p>Yes. Add as many jobs as you like; each one shows its own status and progress bar, and finished jobs get their own download button.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Where is my history stored?<span class="faq-chevron" aria-hidden="true"></span></summary>
+          <p>Only in your browser's localStorage on this device. Clearing history removes it instantly, and it is never uploaded.</p>
+        </details>
+        <details class="faq-item">
+          <summary>The fetch failed. What should I check?<span class="faq-chevron" aria-hidden="true"></span></summary>
+          <p>Confirm the link opens in your browser, that the content is public, and that you have the right to download it. If you self-host the API, open Settings and verify the API base URL points at your backend.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Is downloading free and ad-free?<span class="faq-chevron" aria-hidden="true"></span></summary>
+          <p>Yes. There are no advertisements, popups or fake download buttons on this page. The only download buttons are the real ones inside your queue.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark brand-mark-small" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+        </span>
+        <div>
+          <strong>Its2Pawan Downloader</strong>
+          <p>Built by Pawan Kumar (Its2Pawan) — Vibe Coder.</p>
+        </div>
+      </div>
+      <nav class="footer-nav" aria-label="Footer">
+        <a href="#downloader">Downloader</a>
+        <a href="#queue-section">Queue</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#legal">Legal</a>
+      </nav>
+      <p class="footer-note">For your own or licensed content only. No ads, ever.</p>
+    </div>
+  </footer>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>
