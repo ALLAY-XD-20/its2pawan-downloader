@@ -30,7 +30,7 @@ def _origins_env() -> list[str]:
 
 @dataclass(frozen=True)
 class Settings:
-    app_name: str = "Its2Pawan Downloader API"
+    app_name: str = "Media Explorer Downloader API"
     version: str = "1.0.0"
 
     # Comma-separated list, e.g. CORS_ORIGINS=https://example.com,http://localhost:5173
